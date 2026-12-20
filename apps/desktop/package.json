@@ -3,8 +3,16 @@
   "version": "0.2.0",
   "private": true,
   "description": "FeverDream Browser desktop application",
-  "author": "FeverDream",
+  "author": {
+    "name": "FeverDream",
+    "email": "hello@feverdream.dev"
+  },
   "license": "MPL-2.0",
+  "homepage": "https://www.feverdream.dev",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/zarigata/feverdream-browser.git"
+  },
   "type": "module",
   "main": "dist/main/index.cjs",
   "scripts": {
