@@ -132,7 +132,12 @@ export class WindowManager implements WindowManagerContract {
       title: isPrivate ? 'FeverDream (Private)' : 'FeverDream',
       backgroundColor: '#141415',
       show: false,
-      titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'default',
+      // macOS keeps the native hiddenInset titlebar so traffic lights sit in
+      // their usual top-left position; Windows / Linux use a frameless window
+      // so the renderer can paint its own titlebar with platform-appropriate
+      // minimize / maximize / close buttons on the right.
+      titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'hidden',
+      frame: process.platform === 'darwin',
       trafficLightPosition: process.platform === 'darwin' ? { x: 14, y: 13 } : undefined,
       autoHideMenuBar: process.platform !== 'darwin',
     });

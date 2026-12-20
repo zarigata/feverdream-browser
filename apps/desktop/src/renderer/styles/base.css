@@ -29,6 +29,14 @@
   --fd-bad-soft: rgba(239, 91, 96, 0.12);
   --fd-shadow: none;
   --fd-focus: #ff5d8f;
+
+  /* Glass tokens — used by `backdrop-filter` surfaces in the chrome shell.
+     The glass layer is one neutral tint lifted from the base, not a hue
+     gradient, so the chrome stays quiet and the content carries color. */
+  --fd-glass-bg: rgba(20, 20, 21, 0.66);
+  --fd-glass-bg-strong: rgba(20, 20, 21, 0.82);
+  --fd-glass-border: rgba(255, 255, 255, 0.08);
+  --fd-glass-blur: 12px;
 }
 
 [data-theme='paper-editorial'] {
@@ -56,6 +64,11 @@
   --fd-bad-soft: rgba(185, 28, 28, 0.1);
   --fd-shadow: 0 8px 24px rgba(31, 27, 22, 0.09);
   --fd-focus: #c2410c;
+
+  --fd-glass-bg: rgba(247, 244, 238, 0.66);
+  --fd-glass-bg-strong: rgba(253, 251, 247, 0.84);
+  --fd-glass-border: rgba(31, 27, 22, 0.10);
+  --fd-glass-blur: 12px;
 }
 
 [data-theme='nord-frost'] {
@@ -83,6 +96,11 @@
   --fd-bad-soft: rgba(224, 108, 117, 0.12);
   --fd-shadow: none;
   --fd-focus: #88c0d0;
+
+  --fd-glass-bg: rgba(15, 19, 25, 0.66);
+  --fd-glass-bg-strong: rgba(22, 28, 37, 0.82);
+  --fd-glass-border: rgba(236, 239, 244, 0.09);
+  --fd-glass-blur: 12px;
 }
 
 [data-theme='monokai-terminal'] {
@@ -110,6 +128,11 @@
   --fd-bad-soft: rgba(255, 107, 149, 0.12);
   --fd-shadow: none;
   --fd-focus: #f08d24;
+
+  --fd-glass-bg: rgba(28, 27, 24, 0.66);
+  --fd-glass-bg-strong: rgba(38, 36, 31, 0.82);
+  --fd-glass-border: rgba(240, 236, 224, 0.09);
+  --fd-glass-blur: 12px;
 }
 
 [data-theme='solarized-dark'] {
@@ -139,6 +162,11 @@
   --fd-bad-soft: rgba(242, 138, 126, 0.12);
   --fd-shadow: none;
   --fd-focus: #2aa198;
+
+  --fd-glass-bg: rgba(0, 43, 54, 0.66);
+  --fd-glass-bg-strong: rgba(7, 54, 66, 0.82);
+  --fd-glass-border: rgba(236, 239, 244, 0.09);
+  --fd-glass-blur: 12px;
 }
 
 [data-theme='porcelain-light'] {
@@ -166,6 +194,11 @@
   --fd-bad-soft: rgba(185, 28, 28, 0.1);
   --fd-shadow: 0 8px 24px rgba(17, 24, 39, 0.08);
   --fd-focus: #2563eb;
+
+  --fd-glass-bg: rgba(245, 247, 250, 0.66);
+  --fd-glass-bg-strong: rgba(255, 255, 255, 0.84);
+  --fd-glass-border: rgba(17, 24, 39, 0.10);
+  --fd-glass-blur: 12px;
 }
 
 :root {
@@ -556,6 +589,30 @@ textarea.input {
   transition: width var(--fd-t-pop) var(--fd-ease);
 }
 
+/* Users who opt out of translucency (low-end devices, accessibility
+   settings, or `prefers-reduced-transparency: reduce`) get a solid surface
+   instead of glass; the rest of the chrome stays identical. */
+@media (prefers-reduced-transparency: reduce) {
+  :root {
+    --fd-glass-bg: var(--fd-bg-elev);
+    --fd-glass-bg-strong: var(--fd-bg-elev);
+    --fd-glass-border: var(--fd-border);
+    --fd-glass-blur: 0px;
+  }
+  .titlebar,
+  .tabstrip,
+  .toolbar,
+  .groupbar,
+  .bookmarks-bar,
+  .rail-strip,
+  .findbar,
+  .cmd-palette,
+  .theme-popover {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
 /* ----------------------------- Chrome shell ----------------------------- */
 
 .chrome-root {
@@ -566,15 +623,134 @@ textarea.input {
   overflow: hidden;
 }
 
+/* Custom titlebar row that replaces the OS frame on Windows / Linux.
+   On macOS the OS still owns the traffic lights, so the row stays empty
+   and acts as a vertical spacer that keeps the tab strip aligned under
+   the titlebar height used elsewhere. */
+.titlebar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 28px;
+  flex: 0 0 auto;
+  background: var(--fd-glass-bg);
+  -webkit-backdrop-filter: blur(var(--fd-glass-blur)) saturate(140%);
+  backdrop-filter: blur(var(--fd-glass-blur)) saturate(140%);
+  border-bottom: 1px solid var(--fd-glass-border);
+  color: var(--fd-text-dim);
+  font-size: 12px;
+  user-select: none;
+}
+.titlebar--mac {
+  background: transparent;
+  border-bottom-color: transparent;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  height: 28px;
+}
+.titlebar-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 100%;
+  padding-left: 10px;
+  min-width: 0;
+}
+.titlebar-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 6px;
+  height: 20px;
+  border-radius: 6px;
+  color: var(--fd-text);
+  font-weight: 500;
+  letter-spacing: -0.005em;
+}
+.titlebar-brand:hover {
+  background: var(--fd-bg-hover);
+}
+.titlebar-mark {
+  color: var(--fd-accent);
+  flex: 0 0 14px;
+}
+.titlebar-wordmark {
+  font-size: 12px;
+}
+.titlebar-title {
+  font-size: 12px;
+  color: var(--fd-text-dim);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 50vw;
+}
+.titlebar-right {
+  display: flex;
+  align-items: stretch;
+  height: 100%;
+}
+.titlebar-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 100%;
+  color: var(--fd-text-dim);
+  border-radius: 0;
+  transition: background-color var(--fd-t-hover) var(--fd-ease),
+    color var(--fd-t-hover) var(--fd-ease);
+}
+.titlebar-btn:hover {
+  background: var(--fd-bg-hover);
+  color: var(--fd-text);
+}
+.titlebar-btn-close:hover {
+  background: var(--fd-bad);
+  color: var(--fd-accent-contrast);
+}
+.titlebar-menu {
+  position: absolute;
+  top: 30px;
+  left: 8px;
+  z-index: 60;
+  min-width: 180px;
+  padding: 4px;
+  background: var(--fd-bg-elev);
+  border: 1px solid var(--fd-border-strong);
+  border-radius: var(--fd-radius);
+  box-shadow: var(--fd-shadow);
+  animation: fd-pop var(--fd-t-pop) var(--fd-ease);
+}
+.titlebar-menu button {
+  display: block;
+  width: 100%;
+  text-align: left;
+  padding: 6px 10px;
+  border-radius: 6px;
+  font-size: 12px;
+  color: var(--fd-text);
+}
+.titlebar-menu button:hover {
+  background: var(--fd-bg-hover);
+}
+.titlebar-menu-sep {
+  height: 1px;
+  margin: 4px 6px;
+  background: var(--fd-border);
+}
+
 .private-banner {
   display: flex;
   align-items: center;
   gap: 8px;
   padding: 4px 12px;
   font-size: 11.5px;
-  background: var(--fd-bg-elev);
+  background: var(--fd-glass-bg);
+  -webkit-backdrop-filter: blur(var(--fd-glass-blur)) saturate(140%);
+  backdrop-filter: blur(var(--fd-glass-blur)) saturate(140%);
   color: var(--fd-text-dim);
-  border-bottom: 1px solid var(--fd-border);
+  border-bottom: 1px solid var(--fd-glass-border);
 }
 
 .tabstrip-wrap {
@@ -585,10 +761,12 @@ textarea.input {
   display: flex;
   align-items: stretch;
   height: var(--fd-tabstrip-h);
-  background: var(--fd-bg-elev);
+  background: var(--fd-glass-bg);
+  -webkit-backdrop-filter: blur(var(--fd-glass-blur)) saturate(140%);
+  backdrop-filter: blur(var(--fd-glass-blur)) saturate(140%);
   flex: 0 0 auto;
   position: relative;
-  border-bottom: 1px solid var(--fd-border);
+  border-bottom: 1px solid var(--fd-glass-border);
 }
 .tabstrip.darwin {
   padding-left: 76px;
@@ -719,8 +897,10 @@ textarea.input {
   align-items: center;
   gap: 8px;
   padding: 4px 12px;
-  background: var(--fd-bg-elev);
-  border-bottom: 1px solid var(--fd-border);
+  background: var(--fd-glass-bg);
+  -webkit-backdrop-filter: blur(var(--fd-glass-blur)) saturate(140%);
+  backdrop-filter: blur(var(--fd-glass-blur)) saturate(140%);
+  border-bottom: 1px solid var(--fd-glass-border);
   overflow-x: auto;
   font-size: 12px;
 }
@@ -748,8 +928,10 @@ textarea.input {
   gap: 4px;
   height: var(--fd-toolbar-h);
   padding: 0 8px;
-  background: var(--fd-bg);
-  border-bottom: 1px solid var(--fd-border);
+  background: var(--fd-glass-bg);
+  -webkit-backdrop-filter: blur(var(--fd-glass-blur)) saturate(140%);
+  backdrop-filter: blur(var(--fd-glass-blur)) saturate(140%);
+  border-bottom: 1px solid var(--fd-glass-border);
   flex: 0 0 auto;
 }
 .toolbar-nav {
@@ -905,8 +1087,10 @@ textarea.input {
   gap: 2px;
   height: var(--fd-bookmarks-h);
   padding: 0 8px;
-  background: var(--fd-bg);
-  border-bottom: 1px solid var(--fd-border);
+  background: var(--fd-glass-bg);
+  -webkit-backdrop-filter: blur(var(--fd-glass-blur)) saturate(140%);
+  backdrop-filter: blur(var(--fd-glass-blur)) saturate(140%);
+  border-bottom: 1px solid var(--fd-glass-border);
   overflow-x: auto;
   scrollbar-width: none;
   flex: 0 0 auto;
@@ -948,8 +1132,10 @@ textarea.input {
   gap: 8px;
   height: var(--fd-findbar-h);
   padding: 0 12px;
-  background: var(--fd-bg-elev);
-  border-bottom: 1px solid var(--fd-border);
+  background: var(--fd-glass-bg);
+  -webkit-backdrop-filter: blur(var(--fd-glass-blur)) saturate(140%);
+  backdrop-filter: blur(var(--fd-glass-blur)) saturate(140%);
+  border-bottom: 1px solid var(--fd-glass-border);
   flex: 0 0 auto;
 }
 .findbar input {
@@ -1028,8 +1214,10 @@ textarea.input {
   flex: 0 0 56px;
   height: 100%;
   padding: 8px 0;
-  background: var(--fd-bg-elev);
-  border-right: 1px solid var(--fd-border);
+  background: var(--fd-glass-bg);
+  -webkit-backdrop-filter: blur(var(--fd-glass-blur)) saturate(140%);
+  backdrop-filter: blur(var(--fd-glass-blur)) saturate(140%);
+  border-right: 1px solid var(--fd-glass-border);
   box-sizing: border-box;
 }
 .rail-logo {
@@ -1843,8 +2031,10 @@ table.list th.num {
 }
 .cmd-palette {
   width: min(560px, calc(100vw - 32px));
-  background: var(--fd-bg-elev);
-  border: 1px solid var(--fd-border-strong);
+  background: var(--fd-glass-bg-strong);
+  -webkit-backdrop-filter: blur(var(--fd-glass-blur)) saturate(140%);
+  backdrop-filter: blur(var(--fd-glass-blur)) saturate(140%);
+  border: 1px solid var(--fd-glass-border);
   border-radius: 14px;
   box-shadow: var(--fd-shadow);
   overflow: hidden;
@@ -2433,6 +2623,13 @@ table.list th.num {
 
 .theme-popover {
   width: 340px;
+  background: var(--fd-glass-bg-strong);
+  -webkit-backdrop-filter: blur(var(--fd-glass-blur)) saturate(140%);
+  backdrop-filter: blur(var(--fd-glass-blur)) saturate(140%);
+  border: 1px solid var(--fd-glass-border);
+  border-radius: var(--fd-radius);
+  box-shadow: var(--fd-shadow);
+  padding: 12px;
 }
 .theme-popover-grid {
   display: grid;

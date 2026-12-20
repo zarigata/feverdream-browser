@@ -37,6 +37,7 @@ import { CommandPalette, type PaletteAction } from './CommandPalette';
 import { ThemePopover } from './ThemePopover';
 import { cx, displayUrl, fd, isMac, playSound, configureSounds, applyTheme } from '../lib/fd';
 import { THEMES, resolveThemeId } from '../lib/themes';
+import { TitleBar } from './TitleBar';
 
 const GROUP_COLORS = ['#ff5d8f', '#c2410c', '#39d98a', '#d9a441', '#4cc38a'];
 
@@ -307,6 +308,11 @@ export function ChromeApp() {
 
   return (
     <div className="chrome-root" role="application" aria-label="FeverDream browser controls">
+      <TitleBar
+        title={activeTab?.title ?? (isPrivate ? 'Private window' : 'New tab')}
+        windowId={windowId}
+        privateWindow={isPrivate}
+      />
       {isPrivate && (
         <div className="private-banner">
           <Lock size={16} strokeWidth={1.5} /> Private window — pages you open here won't be saved to history

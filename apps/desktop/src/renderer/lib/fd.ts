@@ -7,8 +7,35 @@ import { inkOnAccent, readableAccent, resolveThemeId, themeDef } from './themes'
 export const fd = window.feverdream;
 
 export function isMac(): boolean {
+  // Prefer the host OS reported by preload (locked at process start, so no
+  // UA sniffing required); fall back to UA only if the bridge isn't there,
+  // which would mean the renderer is being run outside Electron.
+  const fromBridge = (window.feverdream as { platform?: string } | undefined)?.platform;
+  if (fromBridge === 'darwin') return true;
+  if (fromBridge === 'win32' || fromBridge === 'linux') return false;
   const ua = navigator.userAgent;
   return /Mac/i.test(ua) || /Mac/.test(navigator.platform);
+}
+
+export function isWin(): boolean {
+  const fromBridge = (window.feverdream as { platform?: string } | undefined)?.platform;
+  if (fromBridge === 'win32') return true;
+  if (fromBridge === 'darwin' || fromBridge === 'linux') return false;
+  return /Windows/i.test(navigator.userAgent);
+}
+
+export function isLinux(): boolean {
+  const fromBridge = (window.feverdream as { platform?: string } | undefined)?.platform;
+  if (fromBridge === 'linux') return true;
+  if (fromBridge === 'darwin' || fromBridge === 'win32') return false;
+  return /Linux/i.test(navigator.userAgent) && !/Android/i.test(navigator.userAgent);
+}
+
+/** Cached host platform string, or `null` if not running under Electron. */
+export function hostPlatform(): 'darwin' | 'win32' | 'linux' | null {
+  const p = (window.feverdream as { platform?: string } | undefined)?.platform;
+  if (p === 'darwin' || p === 'win32' || p === 'linux') return p;
+  return null;
 }
 
 export function isRailWindow(): boolean {

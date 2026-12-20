@@ -3,6 +3,14 @@
 // API via contextBridge. No Node primitives cross the bridge.
 import { contextBridge, ipcRenderer } from 'electron';
 import { IPC } from '../shared/ipc';
+
+// Pre-compute the OS once so the renderer can use it synchronously without UA
+// sniffing. The value is locked at preload time and never changes for the
+// lifetime of the process, so it's safe to cache here.
+const PLATFORM: 'darwin' | 'win32' | 'linux' | 'unknown' =
+  process.platform === 'darwin' || process.platform === 'win32' || process.platform === 'linux'
+    ? process.platform
+    : 'unknown';
 import type {
   AddressSuggestion,
   BrowsingDataTarget,
@@ -55,6 +63,13 @@ function on<T extends unknown[]>(channel: string, cb: (...args: T) => void): Uns
 }
 
 const api = {
+  /** Host OS as reported by Electron's `process.platform`. Stable for the
+   *  lifetime of the process; populated at preload time so the renderer never
+   *  has to fall back to UA sniffing. */
+  platform: PLATFORM,
+  isMac: PLATFORM === 'darwin',
+  isWin: PLATFORM === 'win32',
+  isLinux: PLATFORM === 'linux',
   app: {
     info: () => invoke(IPC.appInfo),
     openExternal: (url: string) => invoke<void>(IPC.appOpenExternal, url),
