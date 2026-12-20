@@ -24,7 +24,7 @@
     "adm-zip": "^0.5.16",
     "electron-updater": "^6.8.9",
     "hash-wasm": "^4.13.0",
-    "lucide-react": "^0.548.0",
+    "lucide-react": "^1.94.0",
     "react": "^19.2.0",
     "react-dom": "^19.2.0"
   },
