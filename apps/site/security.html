@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Security — FeverDream</title>
+  <meta name="description" content="FeverDream Browser security overview: threat model, sandboxing, encryption (Argon2id, HKDF, AES-256-GCM), zero-knowledge sync, Electron fuses and how to report vulnerabilities.">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/styles.css">
+  <meta name="theme-color" content="#141415">
+  <link rel="canonical" href="https://www.feverdream.dev/security">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="/" aria-label="FeverDream home">
+        <svg viewBox="0 0 128 128" aria-hidden="true"><rect x="4" y="4" width="120" height="120" rx="30" fill="#ff5d8f"/><path d="M48 92V38a6 6 0 0 1 6-6h32v12H60v14h22v12H60v22H48Z" fill="#1a0b11"/></svg>
+        FeverDream
+      </a>
+      <button class="nav-toggle" type="button" aria-label="Toggle navigation" aria-expanded="false" aria-controls="site-nav">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+      </button>
+      <nav class="nav" id="site-nav" aria-label="Main">
+        <a href="/#features">Features</a>
+        <a href="/#download">Download</a>
+        <a href="/docs">Docs</a>
+        <a href="/security" aria-current="page">Security</a>
+        <a class="btn btn-primary btn-sm" href="/#download">Get FeverDream</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main" class="doc">
+    <div class="container doc-layout">
+      <aside class="doc-toc" aria-label="On this page">
+        <h2>On this page</h2>
+        <a href="#report">Report a vulnerability</a>
+        <a href="#baseline">Security baseline</a>
+        <a href="#crypto">Cryptography</a>
+        <a href="#sync">Sync trust model</a>
+        <a href="#updates">Updates and packaging</a>
+        <a href="#scope">Out of scope and limitations</a>
+        <a href="#audit">Audit status</a>
+      </aside>
+      <article class="doc-body">
+        <h1>Security</h1>
+        <p class="updated">FeverDream takes a defense-in-depth approach: the browser shell is hardened like a security product, and your secrets are encrypted on-device before anything touches the network.</p>
+
+        <h2 id="report">Reporting a vulnerability</h2>
+        <div class="callout">Please do <strong>not</strong> open public issues for security bugs. Report privately via GitHub Security Advisories (“Report a vulnerability” on the repository Security tab) or email <a href="mailto:security@feverdream.dev">security@feverdream.dev</a>. Include reproduction steps, affected version/OS and impact. We aim to acknowledge within 72 hours and to ship a fix within 90 days; we will credit reporters unless you prefer otherwise. See <a href="https://github.com/feverdream/feverdream/blob/main/docs/SECURITY.md" rel="noopener">docs/SECURITY.md</a> for the full policy.</div>
+
+        <h2 id="baseline">Security baseline</h2>
+        <ul>
+          <li><strong>Renderer isolation:</strong> all <code>WebContentsView</code>s run with <code>contextIsolation: true</code>, <code>sandbox: true</code>, <code>nodeIntegration: false</code>, <code>webSecurity: true</code>, and no remote module. Page content never receives raw Node.js, IPC primitives or keys — only narrow typed methods via a minimal preload bridge.</li>
+          <li><strong>Internal pages:</strong> <code>feverdream://</code> pages are served from a privileged custom scheme with a strict Content-Security-Policy and no remote content or remote scripts.</li>
+          <li><strong>Permissions:</strong> camera, microphone, geolocation, notifications, clipboard, MIDI, etc. are denied by default and prompted per-origin; decisions are persisted per origin and manageable in Settings.</li>
+          <li><strong>Navigation:</strong> <code>will-navigate</code>/<code>will-redirect</code> guards, deny-by-default <code>setWindowOpenHandler</code>, an external-protocol allowlist (<code>mailto:</code>, <code>tel:</code>, <code>magnet:</code>), strict certificate error handling, and HTTPS-first browsing.</li>
+          <li><strong>Private windows:</strong> non-persistent memory-only session; no history, cookies or cache written to disk; sound engine muted in private windows by default.</li>
+          <li><strong>Electron fuses:</strong> <code>RunAsNode</code> disabled, <code>NODE_OPTIONS</code> / CLI inspector arguments rejected, <code>OnlyLoadAppFromAsar</code> and ASAR integrity validation enabled.</li>
+          <li><strong>Shields:</strong> network blocking via Brave’s adblock-rust engine plus cosmetic filtering and scriptlets injected at document-start in isolated worlds. Mods are declarative (theme tokens, images, audio) and cannot execute arbitrary JavaScript; <code>.fmod</code> zips are validated (path traversal, size limits, MIME checks).</li>
+        </ul>
+
+        <h2 id="crypto">Cryptography</h2>
+        <p>Implemented in <code>packages/crypto</code> (TypeScript + <code>hash-wasm</code> Argon2id + Node’s crypto AES-256-GCM/HKDF) with golden-vector tests.</p>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Purpose</th><th>Primitive</th><th>Details</th></tr></thead>
+            <tbody>
+              <tr><td>Master key derivation</td><td>Argon2id</td><td>MK = Argon2id(NFKC master password, 16-byte salt, m=64 MiB, t=3, p=1, 32 bytes); parameters validated with ceilings to prevent DoS</td></tr>
+              <tr><td>Key separation</td><td>HKDF-SHA256</td><td>KEK and local auth proof derived from MK with distinct labels (<code>fd/v1/vault-unlock</code>, <code>fd/v1/auth</code>); auth proof never leaves the device</td></tr>
+              <tr><td>Vault key wrapping</td><td>AES-256-GCM</td><td>Random 256-bit VEK wrapped by KEK; 96-bit nonce; AAD <code>fd/v1/wrap:&lt;vaultId&gt;</code></td></tr>
+              <tr><td>Recovery</td><td>Argon2id + AES-256-GCM</td><td>Random 256-bit recovery code (BIP39-style words) derives a second wrapping key for VEK</td></tr>
+              <tr><td>Records</td><td>AES-256-GCM</td><td>Per-field encryption under VEK, fresh 96-bit nonce, AAD <code>fd/v1:&lt;collection&gt;:&lt;recordId&gt;:&lt;field&gt;:&lt;version&gt;</code></td></tr>
+              <tr><td>At-rest session cache</td><td>OS keychain</td><td>Electron <code>safeStorage.encryptStringAsync</code>; if Linux falls back to <code>basic_text</code>, the key stays in memory only and the vault prompts each launch</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>Keys are zeroed on lock; the vault auto-locks after a configurable idle period and on sleep/screen lock; copied passwords are cleared from the clipboard after a timeout.</p>
+
+        <h2 id="sync">Sync trust model (zero-knowledge)</h2>
+        <ul>
+          <li><strong>Google Drive is treated as untrusted storage.</strong> It stores plaintext vault metadata (vault id, salt, KDF params, wrapped VEK, recovery slot) and per-device encrypted bundles. Neither reveals passwords, history, bookmarks or settings.</li>
+          <li><strong>OAuth:</strong> loopback OAuth 2.0 with PKCE S256 for a public desktop client; scopes are limited to <code>openid</code>, <code>email</code>, <code>profile</code> and <code>drive.appdata</code>; no client secret ships in the app. Access tokens live in memory; refresh tokens are protected by <code>safeStorage</code> when available.</li>
+          <li><strong>Per-device bundles:</strong> each device writes only its own bundle file (no clobbering) and merges others’ bundles using per-record version vectors/lamport clocks and tombstones; conflicting password edits create flagged copies instead of silently overwriting.</li>
+          <li><strong>Authentication is local:</strong> the auth proof verifies the master password offline; there is no server to rate-limit or leak anything.</li>
+        </ul>
+
+        <h2 id="updates">Updates and packaging</h2>
+        <ul>
+          <li>Installers are code-signed on macOS (Developer ID + notarization) and Windows (Authenticode), built in CI from tagged source with least-privilege tokens and no long-lived cloud keys (Workload Identity Federation).</li>
+          <li><code>electron-updater</code> verifies update metadata and signatures before applying an update. Manifests and artifacts are published to <code>dl.feverdream.dev/releases</code> with SHA-256 checksums and provenance from CI.</li>
+          <li>Release artifacts are reproducible from <code>npm ci &amp;&amp; npm run build:desktop &amp;&amp; npm run dist</code> on the same Node/Electron versions; see <a href="/docs#build">docs</a>.</li>
+        </ul>
+
+        <h2 id="scope">Out of scope and known limitations</h2>
+        <ul>
+          <li><strong>Compromised OS or malware with your user privileges</strong> can read the profile or keylog the master password; this is out of scope for a desktop browser. <code>safeStorage</code> raises the bar but does not defeat a full local compromise.</li>
+          <li><strong>Memory inspection</strong> of the FeverDream process while unlocked can reveal vault secrets; we minimize lifetime and zero buffers, but JavaScript runtimes cannot guarantee perfect zeroization.</li>
+          <li><strong>Malicious web content</strong> is mitigated by Chromium’s sandbox and the hardening above; a Chromium 0-day is out of scope of FeverDream itself and is fixed by Electron/Chromium updates.</li>
+          <li><strong>Forgotten master password + lost recovery code = unrecoverable vault</strong> by design.</li>
+          <li><strong>Widevine on Linux</strong> has no VMP signing; some paid DRM services may refuse playback.</li>
+          <li><strong>Fingerprint/anti-bot resistance</strong> is best-effort; fingerprint noise is optional and aggressive mode can break sites.</li>
+        </ul>
+
+        <h2 id="audit">Audit status</h2>
+        <p>The v0.1 preview has <strong>not yet received a third-party security audit</strong>. The cryptography has golden-vector and tamper tests and a published threat model in <a href="https://github.com/feverdream/feverdream/blob/main/docs/THREAT_MODEL.md" rel="noopener">docs/THREAT_MODEL.md</a>; a commissioned audit is planned before any production/enterprise marketing claim. Track status on the repository.</p>
+      </article>
+    </div>
+  </main>
+
+  <footer class="site-footer footer-compact">
+    <div class="container">
+      <div class="footer-bottom">
+        <span>© <span data-year>2026</span> FeverDream contributors. MPL-2.0.</span>
+        <span><a href="/privacy">Privacy</a> · <a href="/terms">Terms</a> · <a href="/security">Security</a> · <a href="/docs">Docs</a></span>
+      </div>
+    </div>
+  </footer>
+  <script src="/app.js" defer></script>
+</body>
+</html>

@@ -1,0 +1,6 @@
+{
+  "projects": {
+    "default": "feverdream-prod",
+    "dev": "feverdream-dev"
+  }
+}

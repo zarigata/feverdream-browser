@@ -1,0 +1,55 @@
+name: Feature request
+description: Suggest an idea or improvement for FeverDream.
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the idea! Keep scope realistic: FeverDream focuses on privacy, speed, and GX-style customization. Chrome extension support, Brave Rewards-like programs and VPN are non-goals for v1.
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Tabs / windows / navigation
+        - Shields / ad blocking
+        - Password vault
+        - Sync / Google Drive
+        - Mods / themes / sounds
+        - Media / mini player / sidebar apps
+        - Performance / resource control
+        - Settings / UI
+        - Installer / updates
+        - Website / docs
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or motivation
+      description: What problem are you trying to solve? Who benefits?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: Describe the behavior or change you would like to see.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+      description: Any workarounds or other designs you thought about.
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checklist
+      options:
+        - label: I searched existing issues and this is not a duplicate.
+          required: true
+        - label: I am willing to contribute a PR for this.
+          required: false

@@ -1,0 +1,66 @@
+// Typed JSON persistence helpers for small state files (settings, shields
+// overrides, permissions, window state). Large/relational data lives in SQLite.
+import fs from 'node:fs';
+import path from 'node:path';
+import { log } from './logger';
+
+export class StateFile<T extends object> {
+  private value: T;
+  private loaded = false;
+
+  constructor(
+    private readonly filePath: string,
+    private readonly defaults: T,
+    private readonly migrate?: (raw: unknown) => Partial<T> | null,
+  ) {
+    this.value = { ...defaults };
+  }
+
+  load(): T {
+    if (this.loaded) return this.value;
+    this.loaded = true;
+    try {
+      if (fs.existsSync(this.filePath)) {
+        const raw = JSON.parse(fs.readFileSync(this.filePath, 'utf8')) as unknown;
+        const migrated = this.migrate ? this.migrate(raw) : (raw as Partial<T>);
+        if (migrated && typeof migrated === 'object') {
+          this.value = { ...this.defaults, ...migrated };
+        }
+      }
+    } catch (err) {
+      log.warn(`failed to read ${path.basename(this.filePath)}:`, (err as Error).message);
+      this.value = { ...this.defaults };
+    }
+    return this.value;
+  }
+
+  get(): T {
+    return this.load();
+  }
+
+  set(next: T): void {
+    this.loaded = true;
+    this.value = next;
+    this.persist();
+  }
+
+  update(fn: (draft: T) => T | void): T {
+    const current = this.load();
+    const draft = structuredClone(current);
+    const returned = fn(draft);
+    this.value = (returned ?? draft) as T;
+    this.persist();
+    return this.value;
+  }
+
+  private persist(): void {
+    try {
+      fs.mkdirSync(path.dirname(this.filePath), { recursive: true });
+      const tmp = `${this.filePath}.tmp-${process.pid}`;
+      fs.writeFileSync(tmp, JSON.stringify(this.value, null, 2), 'utf8');
+      fs.renameSync(tmp, this.filePath);
+    } catch (err) {
+      log.error(`failed to write ${path.basename(this.filePath)}:`, (err as Error).message);
+    }
+  }
+}

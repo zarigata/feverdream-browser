@@ -1,0 +1,145 @@
+# FeverDream Browser — electron-builder configuration
+#
+# DRM / Widevine note:
+#   Production builds swap stock Electron for Castlabs ECS (Electron for Content
+#   Security, `+wvcus` builds) so Widevine CDM playback works. Run
+#   `node scripts/use-ecs.mjs` (or set FEVERDREAM_USE_ECS=1 in CI) before
+#   packaging; it downloads the matching ECS build into `.ecs/electron`,
+#   writes `electron-builder.ecs.yml`, and exports ELECTRON_OVERRIDE_DIST_PATH.
+#   See docs/release.md. Without ECS, stock Electron builds with no Widevine.
+
+appId: dev.feverdream.browser
+productName: FeverDream
+copyright: Copyright © 2026 FeverDream contributors
+
+directories:
+  output: release
+  buildResources: build
+
+# Built output from scripts/build.mjs + workspace package.json.
+# Production node_modules are collected by electron-builder automatically.
+files:
+  - dist/**/*
+  - package.json
+
+extraMetadata:
+  main: dist/main/index.cjs
+
+asar: true
+asarUnpack: []
+
+artifactName: FeverDream-${version}-${os}-${arch}.${ext}
+
+protocols:
+  - name: FeverDream
+    schemes:
+      - feverdream
+
+# No document file associations for v1.
+fileAssociations: []
+
+mac:
+  category: public.app-category.productivity
+  icon: build/icon.png
+  target:
+    - target: dmg
+      arch:
+        - arm64
+        - x64
+    - target: zip
+      arch:
+        - arm64
+        - x64
+  hardenedRuntime: true
+  gatekeeperAssess: false
+  entitlements: build/entitlements.mac.plist
+  entitlementsInherit: build/entitlements.mac.inherit.plist
+  darkModeSupport: true
+  extendInfo:
+    NSMicrophoneUsageDescription: FeverDream uses the microphone only when you allow a website to record audio.
+    NSCameraUsageDescription: FeverDream uses the camera only when you allow a website to take photos or video.
+    NSLocationWhenInUseUsageDescription: FeverDream shares your location with websites only when you allow it.
+    NSUserNotificationAlertStyle: alert
+    CFBundleURLTypes:
+      - CFBundleURLName: dev.feverdream.browser
+        CFBundleURLSchemes:
+          - feverdream
+
+win:
+  icon: build/icon.png
+  signtoolOptions:
+    publisherName: FeverDream
+  target:
+    - target: nsis
+      arch:
+        - x64
+        - arm64
+
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: FeverDream
+  runAfterFinish: true
+  deleteAppDataOnUninstall: false
+
+linux:
+  icon: build/icon.png
+  category: Network;WebBrowser
+  synopsis: Lightweight, private, customizable browser
+  description: FeverDream is a lightweight, private browser with Shields, a zero-knowledge password vault, encrypted Google Drive sync, and GX-style mods and themes.
+  target:
+    - target: AppImage
+      arch:
+        - x64
+        - arm64
+    - target: deb
+      arch:
+        - x64
+        - arm64
+    - target: rpm
+      arch:
+        - x64
+        - arm64
+    - target: tar.gz
+      arch:
+        - x64
+        - arm64
+  mimeTypes:
+    - x-scheme-handler/http
+    - x-scheme-handler/https
+    - x-scheme-handler/feverdream
+  desktop:
+    entry:
+      Name: FeverDream
+      StartupWMClass: FeverDream
+      Comment: Lightweight, private, customizable browser
+      Categories: Network;WebBrowser;
+      MimeType: x-scheme-handler/http;x-scheme-handler/https;x-scheme-handler/feverdream;
+
+deb:
+  depends:
+    - libgtk-3-0
+    - libnotify4
+    - libnss3
+    - libxss1
+    - libxtst6
+    - xdg-utils
+    - libatspi2.0-0
+    - libuuid1
+    - libsecret-1-0
+
+appImage:
+  artifactName: FeverDream-${version}-${os}-${arch}.${ext}
+
+# electron-updater generic provider → GCS bucket dl.feverdream.dev/releases
+# served behind Cloud CDN. Manifests: latest.yml (win), latest-mac.yml,
+# latest-linux.yml (+ .blockmap files for differential downloads).
+publish:
+  - provider: generic
+    url: https://dl.feverdream.dev/releases
+    channel: latest
+
+generateUpdatesFilesForAllChannels: true

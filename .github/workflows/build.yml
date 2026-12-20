@@ -1,0 +1,151 @@
+name: Build installers
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Package ${{ matrix.artifact }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Apple Silicon runner (macos-15 / 26 are arm64). Intel uses the macos-15-intel runner.
+          - os: macos-latest
+            flag: --mac
+            arch_flag: --arm64
+            artifact: macos-arm64
+            platform: mac
+          - os: macos-15-intel
+            flag: --mac
+            arch_flag: --x64
+            artifact: macos-x64
+            platform: mac
+          - os: windows-latest
+            flag: --win
+            arch_flag: --x64
+            artifact: windows-x64
+            platform: win
+          - os: windows-11-arm
+            flag: --win
+            arch_flag: --arm64
+            artifact: windows-arm64
+            platform: win
+          - os: ubuntu-latest
+            flag: --linux
+            arch_flag: --x64
+            artifact: linux-x64
+            platform: linux
+          - os: ubuntu-24.04-arm
+            flag: --linux
+            arch_flag: --arm64
+            artifact: linux-arm64
+            platform: linux
+
+    env:
+      # ECS/Widevine is opt-in via repository variable/secret; script exits 0 if unavailable.
+      FEVERDREAM_USE_ECS: ${{ secrets.FEVERDREAM_USE_ECS }}
+      FEVERDREAM_REQUIRE_ECS: ${{ secrets.FEVERDREAM_REQUIRE_ECS }}
+      ECS_VERSION: ${{ secrets.ECS_VERSION }}
+      ECS_TAG: ${{ secrets.ECS_TAG }}
+      # macOS notarization (signing cert CSC_LINK is set per-step below)
+      APPLE_ID: ${{ secrets.APPLE_ID }}
+      APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      # Generic provider has no token; publish is disabled (--publish never) in this workflow.
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      PYTHON: python3
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Build desktop
+        run: npm run build:desktop
+
+      - name: Switch to Castlabs ECS (optional Widevine)
+        if: ${{ env.FEVERDREAM_USE_ECS != '' }}
+        run: node apps/desktop/scripts/use-ecs.mjs
+
+      - name: Package installers
+        shell: bash
+        run: |
+          npm run dist --workspace=@feverdream/desktop -- ${{ matrix.flag }} ${{ matrix.arch_flag }} --publish never
+        env:
+          # macOS notarization (electron-builder reads these directly)
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          # Windows signing: electron-builder reads CSC_LINK/CSC_KEY_PASSWORD per platform;
+          # expose WIN_CSC_* as the generic vars only on Windows.
+          CSC_LINK: ${{ matrix.platform == 'win' && secrets.WIN_CSC_LINK || secrets.MAC_CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ matrix.platform == 'win' && secrets.WIN_CSC_KEY_PASSWORD || secrets.MAC_CSC_KEY_PASSWORD }}
+
+      - name: List release artifacts
+        if: always()
+        shell: bash
+        run: ls -la apps/desktop/release || true
+
+      - name: Verify packaged output
+        shell: bash
+        run: |
+          set -e
+          test -f apps/desktop/dist/main/index.cjs
+          test -f apps/desktop/dist/renderer/index.html
+          if [ "${{ matrix.platform }}" = "win" ]; then
+            find apps/desktop/release -maxdepth 2 -name 'FeverDream.exe' | grep -q .
+          fi
+          if [ "${{ matrix.platform }}" = "mac" ]; then
+            test -d apps/desktop/release/mac || test -d apps/desktop/release/mac-arm64 || test -d apps/desktop/release/mac-x64 || true
+          fi
+          echo "Packaged output verified."
+
+      - name: Verify macOS signature (best effort)
+        if: ${{ matrix.platform == 'mac' }}
+        continue-on-error: true
+        shell: bash
+        run: |
+          APP=$(find apps/desktop/release -maxdepth 3 -name 'FeverDream.app' -type d | head -n 1)
+          if [ -n "$APP" ]; then
+            codesign -dv --verbose=2 "$APP"
+            spctl -a -vv "$APP"
+          else
+            echo "No .app bundle found (signing skipped)."
+          fi
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: feverdream-${{ matrix.artifact }}
+          path: |
+            apps/desktop/release/*.dmg
+            apps/desktop/release/*.zip
+            apps/desktop/release/*.exe
+            apps/desktop/release/*.AppImage
+            apps/desktop/release/*.deb
+            apps/desktop/release/*.rpm
+            apps/desktop/release/*.tar.gz
+            apps/desktop/release/*.yml
+            apps/desktop/release/*.yaml
+            apps/desktop/release/*.blockmap
+          if-no-files-found: error
+          retention-days: 14

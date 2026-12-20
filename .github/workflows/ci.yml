@@ -1,0 +1,88 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint-test:
+    name: Typecheck, test & build
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Unit tests
+        run: npx vitest run
+
+      - name: Build site
+        run: npm run build --workspace=@feverdream/site
+
+      - name: Build desktop (main + preloads + renderer)
+        run: npm run build:desktop
+
+      - name: Verify build outputs
+        run: |
+          set -e
+          test -f apps/desktop/dist/main/index.cjs
+          test -f apps/desktop/dist/main/chrome.cjs
+          test -f apps/desktop/dist/main/tab.cjs
+          test -d apps/desktop/dist/renderer
+          test -f apps/desktop/dist/renderer/index.html
+          test -d apps/desktop/dist/assets
+          test -d apps/desktop/dist/config
+          test -f apps/site/dist/index.html
+          test -f apps/site/dist/docs.html
+          echo "All build outputs present."
+
+      - name: Upload site build
+        uses: actions/upload-artifact@v4
+        with:
+          name: site-dist
+          path: apps/site/dist
+          if-no-files-found: error
+          retention-days: 7
+
+  native-adblock:
+    name: Native adblock-rust addon (optional)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # Optional: the desktop app falls back to the pure-TS Ghostery engine
+    # when the native addon is absent, so failures here do not block CI.
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Build N-API addon
+        working-directory: native/adblock
+        run: |
+          npm install --no-audit --no-fund
+          npm run build
+          npm test

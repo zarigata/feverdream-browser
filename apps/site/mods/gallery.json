@@ -1,0 +1,55 @@
+{
+  "schemaVersion": 1,
+  "updatedAt": "2026-12-18",
+  "mods": [
+    {
+      "id": "feverdream-default",
+      "name": "FeverDream Midnight",
+      "version": "1.0.0",
+      "author": "FeverDream",
+      "description": "The default FeverDream look: dark surfaces, rose accents and crisp sounds.",
+      "schemaVersion": 1,
+      "builtin": true,
+      "speedDialLayout": "grid",
+      "theme": {
+        "--fd-bg": "#0b0d14",
+        "--fd-accent": "#ff5d8f"
+      },
+      "downloadUrl": null,
+      "homepage": "https://www.feverdream.dev/#mods"
+    },
+    {
+      "id": "gx-neon",
+      "name": "Neon Rift",
+      "version": "1.0.0",
+      "author": "FeverDream",
+      "description": "Opera GX-inspired neon palette with punchy UI sounds.",
+      "schemaVersion": 1,
+      "builtin": true,
+      "speedDialLayout": "large",
+      "theme": {
+        "--fd-bg": "#08060f",
+        "--fd-accent": "#ff4fd8",
+        "--fd-accent-2": "#34f5ff"
+      },
+      "downloadUrl": null,
+      "homepage": "https://www.feverdream.dev/#mods"
+    },
+    {
+      "id": "paper-light",
+      "name": "Paper Light",
+      "version": "1.0.0",
+      "author": "FeverDream",
+      "description": "Calm, high-contrast light theme for daytime browsing.",
+      "schemaVersion": 1,
+      "builtin": true,
+      "speedDialLayout": "list",
+      "theme": {
+        "--fd-bg": "#f3f4f8",
+        "--fd-accent": "#e02e66"
+      },
+      "downloadUrl": null,
+      "homepage": "https://www.feverdream.dev/#mods"
+    }
+  ]
+}

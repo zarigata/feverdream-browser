@@ -1,0 +1,83 @@
+// Deterministic layout math shared by the main process (positions the
+// WebContentsViews) and the renderer (draws chrome/rail views at the same size).
+import type { Settings } from './types';
+
+export const RAIL_WIDTH = 56;
+
+export interface LayoutMetrics {
+  tabStripHeight: number;
+  toolbarHeight: number;
+  bookmarksBarHeight: number;
+  chromeHeight: number;
+  railWidth: number;
+  findBarHeight: number;
+  findBarWidth: number;
+}
+
+export interface Rect {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+export function computeLayoutMetrics(
+  settings: Pick<Settings, 'density' | 'showBookmarksBar' | 'sidebarVisible' | 'tabLayout'>,
+  opts: { findBarOpen?: boolean } = {},
+): LayoutMetrics {
+  const compact = settings.density === 'compact' || settings.tabLayout === 'compact';
+  const tabStripHeight = compact ? 34 : 40;
+  const toolbarHeight = compact ? 40 : 46;
+  const bookmarksBarHeight = settings.showBookmarksBar ? (compact ? 24 : 28) : 0;
+  const findBarHeight = opts.findBarOpen ? 42 : 0;
+  return {
+    tabStripHeight,
+    toolbarHeight,
+    bookmarksBarHeight,
+    chromeHeight: tabStripHeight + toolbarHeight + bookmarksBarHeight + findBarHeight,
+    railWidth: settings.sidebarVisible ? RAIL_WIDTH : 0,
+    findBarHeight: 42,
+    findBarWidth: 460,
+  };
+}
+
+export function computeWindowRects(
+  windowWidth: number,
+  windowHeight: number,
+  settings: Pick<Settings, 'density' | 'showBookmarksBar' | 'sidebarVisible' | 'tabLayout'>,
+  opts: { sidebarAppOpen?: boolean; sidebarAppWidth?: number; findBarOpen?: boolean; railPanelWidth?: number } = {},
+): {
+  metrics: LayoutMetrics;
+  chrome: Rect;
+  rail: Rect | null;
+  content: Rect;
+  sidebarApp: Rect | null;
+  findBar: Rect | null;
+} {
+  const findBarOpen = !!opts.findBarOpen;
+  const m = computeLayoutMetrics(settings, { findBarOpen });
+  // When a rail flyout (Media Hub, Quick mods, Add app, active sidebar app) is
+  // open, the rail WebContentsView grows into a drawer so the flyout is not
+  // clipped by the 56px strip. The chrome/content views shift right to make
+  // room; the rail strip itself stays 56px wide.
+  const railPanelWidth = m.railWidth > 0 ? Math.max(0, Math.min(Math.round(opts.railPanelWidth ?? 0), Math.max(0, windowWidth - m.railWidth - 280))) : 0;
+  const rail: Rect | null = m.railWidth > 0 ? { x: 0, y: 0, width: m.railWidth + railPanelWidth, height: windowHeight } : null;
+  const left = m.railWidth + railPanelWidth;
+  const chrome: Rect = { x: left, y: 0, width: Math.max(0, windowWidth - left), height: m.chromeHeight };
+  const belowY = m.chromeHeight;
+  const belowH = Math.max(0, windowHeight - belowY);
+
+  let sidebarApp: Rect | null = null;
+  let contentWidth = windowWidth - left;
+  if (opts.sidebarAppOpen && left > 0) {
+    const w = Math.min(opts.sidebarAppWidth ?? 380, Math.max(280, Math.floor(windowWidth * 0.4)));
+    sidebarApp = { x: windowWidth - w, y: belowY, width: w, height: belowH };
+    contentWidth = Math.max(0, windowWidth - left - w);
+  }
+  const content: Rect = { x: left, y: belowY, width: Math.max(0, contentWidth), height: belowH };
+
+  // The find bar is rendered inside the chrome view as an extra strip directly
+  // above the content area (no overlapping WebContentsView needed).
+  const findBar: Rect | null = findBarOpen ? { x: left, y: belowY - m.findBarHeight, width: Math.max(0, windowWidth - left), height: m.findBarHeight } : null;
+  return { metrics: m, chrome, rail, content, sidebarApp, findBar };
+}

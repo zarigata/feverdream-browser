@@ -1,0 +1,435 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>FeverDream — the lightweight, private browser that feels like yours</title>
+  <meta name="description" content="FeverDream is a lightweight, privacy-first browser with built-in Shields, a zero-knowledge password vault, encrypted Google Drive sync, and Opera GX-style mods, themes and sounds.">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/styles.css">
+  <meta property="og:title" content="FeverDream — the lightweight, private browser that feels like yours">
+  <meta property="og:description" content="Shields, encrypted Google Drive sync, a zero-knowledge vault, mods and themes, a YouTube mini player, and real resource control.">
+  <meta property="og:url" content="https://www.feverdream.dev/">
+  <meta property="og:image" content="https://www.feverdream.dev/og-image.svg">
+  <meta property="og:type" content="website">
+  <meta name="theme-color" content="#141415">
+  <link rel="canonical" href="https://www.feverdream.dev/">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="/" aria-label="FeverDream home">
+        <svg viewBox="0 0 128 128" aria-hidden="true"><rect x="4" y="4" width="120" height="120" rx="30" fill="#ff5d8f"/><path d="M48 92V38a6 6 0 0 1 6-6h32v12H60v14h22v12H60v22H48Z" fill="#1a0b11"/></svg>
+        FeverDream
+      </a>
+      <button class="nav-toggle" type="button" aria-label="Toggle navigation" aria-expanded="false" aria-controls="site-nav">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+      </button>
+      <nav class="nav" id="site-nav" aria-label="Main">
+        <a href="/#features">Features</a>
+        <a href="/#download">Download</a>
+        <a href="/docs">Docs</a>
+        <a href="/#mods">Mods</a>
+        <a href="/security">Security</a>
+        <a class="btn btn-primary btn-sm" href="/#download">Get FeverDream</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="hero">
+      <div class="container hero-grid">
+        <div class="hero-copy">
+          <p class="hero-kicker">Open source · v0.1 preview</p>
+          <h1>A lightweight, private browser that feels like yours</h1>
+          <p class="lead">Chromium compatibility in a small footprint, with real ad blocking, a zero-knowledge password vault, encrypted Google Drive sync, and Opera GX-style mods, themes and sounds — all built in.</p>
+          <div class="hero-actions">
+            <a class="btn btn-primary" href="#download" data-auto-download>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m0 0 4-4m-4 4-4-4M5 20h14"/></svg>
+              Download for <span data-auto-label>your OS</span>
+            </a>
+            <a class="btn btn-ghost" href="/docs">Read the docs</a>
+          </div>
+          <p class="hero-facts">macOS, Windows and Linux · No telemetry, no account needed · MPL-2.0 · <a href="https://github.com/feverdream/feverdream" rel="noopener">GitHub</a></p>
+        </div>
+
+        <div class="window" role="img" aria-label="FeverDream browser window on a new tab. The toolbar shields badge reads 47 blocked requests for feverdream.dev, with a breakdown of 28 trackers, 15 ads and 4 fingerprint probes.">
+          <div class="win-tabs">
+            <div class="win-controls"><span></span><span></span><span></span></div>
+            <div class="win-tab active">
+              <svg class="win-favicon" viewBox="0 0 128 128" aria-hidden="true"><rect x="4" y="4" width="120" height="120" rx="30" fill="#ff5d8f"/><path d="M48 92V38a6 6 0 0 1 6-6h32v12H60v14h22v12H60v22H48Z" fill="#1a0b11"/></svg>
+              <span>FeverDream</span>
+            </div>
+            <div class="win-tab inactive">
+              <svg class="win-favicon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9S14.5 18.4 12 21c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3Z"/></svg>
+              <span>Release notes</span>
+            </div>
+            <div class="win-new" aria-hidden="true">+</div>
+          </div>
+
+          <div class="win-toolbar">
+            <div class="win-icons" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="m14 6-6 6 6 6"/></svg>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="m10 6 6 6-6 6"/></svg>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 5v6h-6"/></svg>
+            </div>
+            <div class="omnibox">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>
+              <span class="omnibox-url">https://www.feverdream.dev</span>
+              <span class="omnibox-shield">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 5 6v6c0 4.6 3 7.5 7 9 4-1.5 7-4.4 7-9V6l-7-3Z"/></svg>
+                47
+              </span>
+            </div>
+          </div>
+
+          <div class="win-body">
+            <div class="win-rail" aria-hidden="true">
+              <span class="rail-item active"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="m3 10 9-7 9 7v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-9Z"/><path d="M9 21v-7h6v7"/></svg></span>
+              <span class="rail-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="m10 9 5 3-5 3V9Z"/></svg></span>
+              <span class="rail-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="5" width="16" height="14" rx="2"/><path d="m4 7 8 6 8-6"/></svg></span>
+              <span class="rail-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="5" width="16" height="16" rx="2"/><path d="M8 3v4M16 3v4M4 11h16"/></svg></span>
+              <span class="rail-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h10M18 6h2M4 12h2M10 12h10M4 18h8M16 18h4"/><circle cx="16" cy="6" r="2"/><circle cx="8" cy="12" r="2"/><circle cx="14" cy="18" r="2"/></svg></span>
+            </div>
+
+            <div class="win-page">
+              <div class="nt-top">
+                <span class="nt-brand">
+                  <svg viewBox="0 0 128 128" aria-hidden="true"><rect x="4" y="4" width="120" height="120" rx="30" fill="#ff5d8f"/><path d="M48 92V38a6 6 0 0 1 6-6h32v12H60v14h22v12H60v22H48Z" fill="#1a0b11"/></svg>
+                  FeverDream
+                </span>
+                <span class="nt-search">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+                  Search or enter address
+                </span>
+              </div>
+
+              <div class="nt-main">
+                <div class="dials">
+                  <p class="nt-dials-head">New tab</p>
+                  <div class="nt-dials">
+                    <span class="dial"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="m10 9 5 3-5 3V9Z"/></svg><span>YouTube</span></span>
+                    <span class="dial"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="5" width="16" height="14" rx="2"/><path d="m4 7 8 6 8-6"/></svg><span>Gmail</span></span>
+                    <span class="dial"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7Z"/><path d="M7 15h3l1.5-4 2 6 1.5-2h2"/></svg><span>Drive</span></span>
+                    <span class="dial"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 8-5 4 5 4M15 8l5 4-5 4"/></svg><span>GitHub</span></span>
+                    <span class="dial"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5v-15Z"/><path d="M4 20.5A2.5 2.5 0 0 0 6.5 23H20v-5"/></svg><span>Docs</span></span>
+                    <span class="dial"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9S14.5 18.4 12 21c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3Z"/></svg><span>Wikipedia</span></span>
+                  </div>
+                </div>
+
+                <div class="ledger-card">
+                  <div class="ledger-head">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 5 6v6c0 4.6 3 7.5 7 9 4-1.5 7-4.4 7-9V6l-7-3Z"/></svg>
+                    <span>Shields</span>
+                    <span class="ledger-meta">feverdream.dev</span>
+                  </div>
+                  <div class="ledger-figure">
+                    <span class="num">47</span>
+                    <span class="unit">requests blocked on this page</span>
+                  </div>
+                  <span class="meter" aria-hidden="true"><span></span></span>
+                  <ul class="ledger-rows">
+                    <li><span>Trackers</span><span class="count">28</span></li>
+                    <li><span>Ads</span><span class="count">15</span></li>
+                    <li><span>Fingerprint probes</span><span class="count">4</span></li>
+                  </ul>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="features">
+      <div class="container">
+        <div class="section-head">
+          <p class="section-label">Features</p>
+          <h2>Private by default. Personal by design.</h2>
+          <p>No extension store scavenger hunt. The features you install a browser for ship in the box.</p>
+        </div>
+        <div class="features">
+          <article class="feature wide">
+            <div class="feature-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 5 6v6c0 4.6 3 7.5 7 9 4-1.5 7-4.4 7-9V6l-7-3Z"/><path d="m9 12 2 2 4-4"/></svg></div>
+            <h3>Shields and ad blocking</h3>
+            <p>EasyList, EasyPrivacy, uBlock badware and Peter Lowe’s lists out of the box, powered by Brave’s adblock-rust engine with cosmetic filtering, scriptlets, HTTPS-first, DoH and referrer trimming. Per-site controls with live counters.</p>
+            <div class="ledger ledger-card ledger-compact">
+              <div class="ledger-head">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 5 6v6c0 4.6 3 7.5 7 9 4-1.5 7-4.4 7-9V6l-7-3Z"/></svg>
+                <span>Blocked on this page</span>
+                <span class="ledger-meta">feverdream.dev</span>
+              </div>
+              <div class="ledger-figure">
+                <span class="num">47</span>
+                <span class="unit">requests</span>
+              </div>
+              <span class="meter" aria-hidden="true"><span></span></span>
+              <div class="ledger-split">
+                <span>28 trackers</span>
+                <span>15 ads</span>
+                <span>4 fingerprint probes</span>
+              </div>
+            </div>
+          </article>
+          <article class="feature wide">
+            <div class="feature-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 18a5 5 0 0 1-.6-9.97 6 6 0 0 1 11.5 1.4A4 4 0 0 1 17 18H7Z"/><path d="M12 12v6m0 0-2.5-2.5M12 18l2.5-2.5"/></svg></div>
+            <h3>Zero-knowledge Google Drive sync</h3>
+            <p>Bookmarks, history, settings, mods and your password vault sync through a hidden Drive <code>appDataFolder</code>. Everything is encrypted on your device with AES-256-GCM; Google only ever stores ciphertext and a random file ID.</p>
+            <p class="spec-row">AES-256-GCM · appDataFolder · no FeverDream relay</p>
+          </article>
+          <article class="feature">
+            <div class="feature-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/><circle cx="12" cy="15.5" r="1.2"/></svg></div>
+            <h3>Password vault</h3>
+            <p>A built-in encrypted vault unlocked by your master password (Argon2id), with a printable recovery code, auto-lock, a strong password generator, CSV import/export, and isolated-world autofill on matching origins.</p>
+          </article>
+          <article class="feature">
+            <div class="feature-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h8M16 6h4M4 12h2M10 12h10M4 18h8M16 18h4"/><circle cx="14" cy="6" r="2"/><circle cx="8" cy="12" r="2"/><circle cx="14" cy="18" r="2"/></svg></div>
+            <h3>Mods, themes and sounds</h3>
+            <p>Swap palettes, wallpapers, cursors and sounds with declarative <code>.fmod</code> packages — GX-style neon, paper light, or your own. Includes UI click sounds, keyboard sounds and optional background music. No arbitrary JS in mods.</p>
+          </article>
+          <article class="feature">
+            <div class="feature-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="m10 9 5 3-5 3V9Z"/></svg></div>
+            <h3>YouTube mini player</h3>
+            <p>Pop video into a corner mini player or a floating always-on-top window. A Media Hub shows what’s playing in every tab with play/pause/seek and per-site audio controls.</p>
+          </article>
+          <article class="feature">
+            <div class="feature-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16M13 9h5m-5 4h5"/></svg></div>
+            <h3>Sidebar apps</h3>
+            <p>Pin YouTube, YouTube Music, WhatsApp, Discord, Gmail, Calendar, Drive or ChatGPT as narrow sidebar views with isolated sessions — like apps inside your browser.</p>
+          </article>
+          <article class="feature">
+            <div class="feature-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19V5m0 14h16M8 15l3-4 3 2 4-6"/></svg></div>
+            <h3>Resource control</h3>
+            <p>Live RAM/CPU per-tab monitor, one-click Hot Tabs Killer, automatic tab sleeping, background throttling and a low-memory mode. Keeps a dozen tabs comfortable on a modest machine.</p>
+          </article>
+          <article class="feature">
+            <div class="feature-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 5 6v6c0 4.6 3 7.5 7 9 4-1.5 7-4.4 7-9V6l-7-3Z"/><path d="M12 8v4m0 3h.01"/></svg></div>
+            <h3>Hardened shell</h3>
+            <p>Sandboxed renderers, context isolation, strict CSP on internal <code>feverdream://</code> pages, per-origin permission prompts, private windows, Electron fuses, and signed auto-updates.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section id="download">
+      <div class="container">
+        <div class="panel download-panel">
+          <div>
+            <p class="section-label">Download</p>
+            <h2>Get FeverDream</h2>
+            <p>Free, open source, and signed. The highlighted row matches your device — pick another platform or architecture below. All downloads are served from <code>dl.feverdream.dev</code>.</p>
+            <div class="hero-actions">
+              <a class="btn btn-primary" href="https://dl.feverdream.dev/releases/latest/FeverDream-latest-mac-arm64.dmg" data-auto-download>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m0 0 4-4m-4 4-4-4M5 20h14"/></svg>
+                Download for <span data-auto-label>your OS</span>
+              </a>
+              <a class="btn btn-ghost" href="/docs#install">Install notes</a>
+            </div>
+            <p class="dl-note">Links use placeholder release filenames (<code>FeverDream-&lt;version&gt;-&lt;os&gt;-&lt;arch&gt;.&lt;ext&gt;</code>). Replace the version in the URL with the version you want, or use the auto-update inside the app. Latest release metadata: <code>latest.yml</code>, <code>latest-mac.yml</code>, <code>latest-linux.yml</code>.</p>
+          </div>
+          <div class="download-list" aria-label="Downloads by platform">
+            <div class="dl-row" data-os-row="mac">
+              <span class="os">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="5" width="16" height="10" rx="2"/><path d="M2 19h20M9 15v4M15 15v4"/></svg>
+                macOS <span class="rec-badge hidden">This device</span>
+              </span>
+              <span class="links">
+                <a href="https://dl.feverdream.dev/releases/latest/FeverDream-0.1.0-mac-arm64.dmg" data-arch="arm64" data-dl="mac-arm64">Apple Silicon · .dmg</a>
+                <a href="https://dl.feverdream.dev/releases/latest/FeverDream-0.1.0-mac-arm64.zip" data-arch="arm64">Apple Silicon · .zip</a>
+                <a href="https://dl.feverdream.dev/releases/latest/FeverDream-0.1.0-mac-x64.dmg" data-arch="x64" data-dl="mac-x64">Intel · .dmg</a>
+                <a href="https://dl.feverdream.dev/releases/latest/FeverDream-0.1.0-mac-x64.zip" data-arch="x64">Intel · .zip</a>
+              </span>
+            </div>
+            <div class="dl-row" data-os-row="windows">
+              <span class="os">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M9 9v11"/></svg>
+                Windows <span class="rec-badge hidden">This device</span>
+              </span>
+              <span class="links">
+                <a href="https://dl.feverdream.dev/releases/latest/FeverDream-0.1.0-win-x64.exe" data-arch="x64" data-dl="windows-x64">x64 · Installer</a>
+                <a href="https://dl.feverdream.dev/releases/latest/FeverDream-0.1.0-win-arm64.exe" data-arch="arm64" data-dl="windows-arm64">ARM64 · Installer</a>
+              </span>
+            </div>
+            <div class="dl-row" data-os-row="linux">
+              <span class="os">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="m7 9 3 3-3 3M13 15h4"/></svg>
+                Linux <span class="rec-badge hidden">This device</span>
+              </span>
+              <span class="links">
+                <a href="https://dl.feverdream.dev/releases/latest/FeverDream-0.1.0-linux-x64.AppImage" data-arch="x64" data-dl="linux-x64">x64 · AppImage</a>
+                <a href="https://dl.feverdream.dev/releases/latest/FeverDream-0.1.0-linux-x64.deb" data-arch="x64">x64 · .deb</a>
+                <a href="https://dl.feverdream.dev/releases/latest/FeverDream-0.1.0-linux-x64.rpm" data-arch="x64">x64 · .rpm</a>
+                <a href="https://dl.feverdream.dev/releases/latest/FeverDream-0.1.0-linux-x64.tar.gz" data-arch="x64">x64 · .tar.gz</a>
+                <a href="https://dl.feverdream.dev/releases/latest/FeverDream-0.1.0-linux-arm64.AppImage" data-arch="arm64" data-dl="linux-arm64">ARM64 · AppImage</a>
+                <a href="https://dl.feverdream.dev/releases/latest/FeverDream-0.1.0-linux-arm64.deb" data-arch="arm64">ARM64 · .deb</a>
+                <a href="https://dl.feverdream.dev/releases/latest/FeverDream-0.1.0-linux-arm64.rpm" data-arch="arm64">ARM64 · .rpm</a>
+                <a href="https://dl.feverdream.dev/releases/latest/FeverDream-0.1.0-linux-arm64.tar.gz" data-arch="arm64">ARM64 · .tar.gz</a>
+              </span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="install">
+      <div class="container">
+        <div class="section-head">
+          <p class="section-label">Quick install</p>
+          <h2>From download to browsing in a minute</h2>
+        </div>
+        <div class="features">
+          <div class="feature">
+            <h3>macOS</h3>
+            <p>Open the <code>.dmg</code> and drag FeverDream into Applications. The build is signed with a Developer ID and notarized by Apple. On first launch, choose Make Default Browser from the prompt.</p>
+          </div>
+          <div class="feature">
+            <h3>Windows</h3>
+            <p>Run the <code>.exe</code> installer. It installs per-user by default (no admin needed), creates Start Menu and Desktop shortcuts, and registers the <code>feverdream://</code> protocol.</p>
+          </div>
+          <div class="feature">
+            <h3>Linux</h3>
+            <pre><code>chmod +x FeverDream-0.1.0-linux-x64.AppImage
+./FeverDream-0.1.0-linux-x64.AppImage
+# or: sudo apt install ./FeverDream-0.1.0-linux-x64.deb</code></pre>
+            <p class="small">Widevine DRM on Linux requires Castlabs ECS and lacks VMP signing — some paid streaming services may refuse playback. See the <a href="/docs#drm">DRM notes</a>.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="mods">
+      <div class="container">
+        <div class="section-head">
+          <p class="section-label">Make it yours</p>
+          <h2>Mods and themes gallery</h2>
+          <p>Built-in mods ship with every install. Community mods are declarative <code>.fmod</code> zips — theme tokens, wallpapers, icons, cursors, sounds and music. Read the <a href="/docs#mods">mod format</a> and browse <a href="/mods/gallery.json"><code>mods/gallery.json</code></a>.</p>
+        </div>
+        <div class="mod-grid">
+          <article class="mod-card">
+            <div class="mod-preview midnight" aria-hidden="true">
+              <div class="mp-bar"><i></i><i></i><i></i><span class="mp-url"></span></div>
+              <div class="mp-body"><span class="mp-chip"></span><span class="mp-line"></span><span class="mp-line short"></span></div>
+            </div>
+            <h3>FeverDream Midnight</h3>
+            <p>The default look: graphite surfaces, rose accents and crisp UI sounds.</p>
+            <div class="mod-meta"><span class="tag">Builtin</span><span class="tag">feverdream-default</span><span class="tag">v1.0.0</span></div>
+          </article>
+          <article class="mod-card">
+            <div class="mod-preview neon" aria-hidden="true">
+              <div class="mp-bar"><i></i><i></i><i></i><span class="mp-url"></span></div>
+              <div class="mp-body"><span class="mp-chip"></span><span class="mp-line"></span><span class="mp-line short"></span></div>
+            </div>
+            <h3>Neon Rift</h3>
+            <p>Opera GX-inspired neon palette with punchy UI sounds and a large speed dial.</p>
+            <div class="mod-meta"><span class="tag">Builtin</span><span class="tag">gx-neon</span><span class="tag">v1.0.0</span></div>
+          </article>
+          <article class="mod-card">
+            <div class="mod-preview paper" aria-hidden="true">
+              <div class="mp-bar"><i></i><i></i><i></i><span class="mp-url"></span></div>
+              <div class="mp-body"><span class="mp-chip"></span><span class="mp-line"></span><span class="mp-line short"></span></div>
+            </div>
+            <h3>Paper Light</h3>
+            <p>Calm, high-contrast light theme for daytime browsing with a list speed dial.</p>
+            <div class="mod-meta"><span class="tag">Builtin</span><span class="tag">paper-light</span><span class="tag">v1.0.0</span></div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section id="faq">
+      <div class="container">
+        <div class="section-head">
+          <p class="section-label">FAQ</p>
+          <h2>Questions, answered</h2>
+        </div>
+        <div class="faq">
+          <details class="faq-item" open>
+            <summary>Is FeverDream really free and private?</summary>
+            <div class="faq-body"><p>Yes. FeverDream is free software under the MPL-2.0 license. It contains no analytics, no telemetry, no ad network and no “rewards” program. There is no FeverDream account — sync is optional and goes straight from your device to your own Google Drive.</p></div>
+          </details>
+          <details class="faq-item">
+            <summary>What does Google Drive sync actually upload?</summary>
+            <div class="faq-body"><p>Only ciphertext. Your vault and synced collections are encrypted on-device with keys derived from your master password. Google sees your account email, OAuth token metadata and encrypted blobs in a hidden <code>appDataFolder</code> — never your passwords, bookmarks or history in readable form. See the <a href="/privacy">privacy policy</a> and <a href="/security">security page</a>.</p></div>
+          </details>
+          <details class="faq-item">
+            <summary>Will streaming services like Netflix work?</summary>
+            <div class="faq-body"><p>Widevine DRM is supported through Castlabs ECS builds on macOS and Windows, with production VMP signing where available. Linux builds ship without VMP, so some paid services may refuse playback there. FeverDream is an independent browser and is not affiliated with or endorsed by any streaming service.</p></div>
+          </details>
+          <details class="faq-item">
+            <summary>Can I install Chrome extensions?</summary>
+            <div class="faq-body"><p>Not in v1. Electron’s extension API is incomplete; instead FeverDream builds the most-requested features in: Shields (ad/tracker blocking with cosmetics and scriptlets), dark mode, a password vault, a media hub and mini player, sidebar apps and mods. Curated extension support may come later.</p></div>
+          </details>
+          <details class="faq-item">
+            <summary>Why is the installed size around 150–180 MB?</summary>
+            <div class="faq-body"><p>FeverDream is built on Chromium (via Electron), which is a complete browser engine. We keep the shell lean — small React UI, lazy tabs, CSS-only chrome, no remote assets — and target installed size ≤ 180 MB, cold start ≤ 1.5 s and idle memory ≤ 220 MB.</p></div>
+          </details>
+          <details class="faq-item">
+            <summary>What happens if I forget my master password?</summary>
+            <div class="faq-body"><p>Use the recovery code you saved when creating the vault — it unlocks the vault without re-encrypting everything. If you lose both the master password and the recovery code, the vault is unrecoverable by design. We never see your keys and cannot reset them.</p></div>
+          </details>
+          <details class="faq-item">
+            <summary>How do updates work?</summary>
+            <div class="faq-body"><p>FeverDream checks signed update manifests from <code>dl.feverdream.dev/releases</code> and verifies each download before applying it. Updates are incremental where blockmaps are available. You can disable or defer them in <a href="/docs#updates">Settings → About</a>.</p></div>
+          </details>
+        </div>
+      </div>
+    </section>
+
+    <section id="cta">
+      <div class="container">
+        <div class="panel cta-band">
+          <div>
+            <h2>Your browser, your data</h2>
+            <p>Download FeverDream, or build it from source and change what you like.</p>
+          </div>
+          <div class="hero-actions">
+            <a class="btn btn-primary" href="#download">Download FeverDream</a>
+            <a class="btn btn-ghost" href="/docs">Build from source</a>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container">
+      <div class="footer-grid">
+        <div>
+          <a class="brand" href="/" aria-label="FeverDream home">
+            <svg viewBox="0 0 128 128" aria-hidden="true"><rect x="4" y="4" width="120" height="120" rx="30" fill="#ff5d8f"/><path d="M48 92V38a6 6 0 0 1 6-6h32v12H60v14h22v12H60v22H48Z" fill="#1a0b11"/></svg>
+            FeverDream
+          </a>
+          <p>The lightweight, private browser that feels like yours. Built with Electron, React and TypeScript; open source under MPL-2.0.</p>
+        </div>
+        <div class="footer-col">
+          <h3>Product</h3>
+          <a href="/#features">Features</a>
+          <a href="/#download">Download</a>
+          <a href="/#mods">Mods</a>
+          <a href="/docs">Documentation</a>
+        </div>
+        <div class="footer-col">
+          <h3>Legal</h3>
+          <a href="/privacy">Privacy policy</a>
+          <a href="/terms">Terms of use</a>
+          <a href="/security">Security</a>
+          <a href="/docs#licenses">Licenses</a>
+        </div>
+        <div class="footer-col">
+          <h3>Community</h3>
+          <a href="https://github.com/feverdream/feverdream" rel="noopener">GitHub</a>
+          <a href="https://github.com/feverdream/feverdream/issues" rel="noopener">Report an issue</a>
+          <a href="https://github.com/feverdream/feverdream/blob/main/docs/SECURITY.md" rel="noopener">Security policy</a>
+          <a href="https://dl.feverdream.dev/releases/latest/latest.yml">Update manifests</a>
+        </div>
+      </div>
+      <div class="footer-bottom">
+        <span>© <span data-year>2026</span> FeverDream contributors. MPL-2.0.</span>
+        <span>www.feverdream.dev · Not affiliated with Google, Brave, Opera, YouTube or Castlabs.</span>
+      </div>
+    </div>
+  </footer>
+  <script src="/app.js" defer></script>
+</body>
+</html>

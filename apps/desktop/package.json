@@ -1,0 +1,41 @@
+{
+  "name": "@feverdream/desktop",
+  "version": "0.1.0",
+  "private": true,
+  "description": "FeverDream Browser desktop application",
+  "author": "FeverDream",
+  "license": "MPL-2.0",
+  "type": "module",
+  "main": "dist/main/index.cjs",
+  "scripts": {
+    "dev": "tsx scripts/dev.mjs",
+    "build": "node scripts/build.mjs",
+    "start": "electron dist/main/index.cjs",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run",
+    "dist": "node scripts/build.mjs && electron-builder --config electron-builder.yml",
+    "dist:dir": "node scripts/build.mjs && electron-builder --config electron-builder.yml --dir",
+    "use-ecs": "node scripts/use-ecs.mjs"
+  },
+  "dependencies": {
+    "@feverdream/crypto": "*",
+    "@feverdream/sync-core": "*",
+    "@ghostery/adblocker-electron": "^2.20.3",
+    "adm-zip": "^0.5.16",
+    "electron-updater": "^6.8.9",
+    "hash-wasm": "^4.13.0",
+    "lucide-react": "^0.548.0",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0"
+  },
+  "devDependencies": {
+    "@types/adm-zip": "^0.5.7",
+    "@types/react": "^19.2.2",
+    "@types/react-dom": "^19.2.2",
+    "@vitejs/plugin-react": "^5.0.4",
+    "electron": "45.5.0",
+    "electron-builder": "^26.0.12",
+    "esbuild": "^0.25.10",
+    "vite": "^7.1.9"
+  }
+}

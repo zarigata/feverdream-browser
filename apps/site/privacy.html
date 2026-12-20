@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Privacy Policy — FeverDream</title>
+  <meta name="description" content="How FeverDream Browser handles your data: local-first, no telemetry, encrypted sync to your own Google Drive, and no FeverDream servers holding your personal data.">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/styles.css">
+  <meta name="theme-color" content="#141415">
+  <link rel="canonical" href="https://www.feverdream.dev/privacy">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="/" aria-label="FeverDream home">
+        <svg viewBox="0 0 128 128" aria-hidden="true"><rect x="4" y="4" width="120" height="120" rx="30" fill="#ff5d8f"/><path d="M48 92V38a6 6 0 0 1 6-6h32v12H60v14h22v12H60v22H48Z" fill="#1a0b11"/></svg>
+        FeverDream
+      </a>
+      <button class="nav-toggle" type="button" aria-label="Toggle navigation" aria-expanded="false" aria-controls="site-nav">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+      </button>
+      <nav class="nav" id="site-nav" aria-label="Main">
+        <a href="/#features">Features</a>
+        <a href="/#download">Download</a>
+        <a href="/docs">Docs</a>
+        <a href="/privacy" aria-current="page">Privacy</a>
+        <a class="btn btn-primary btn-sm" href="/#download">Get FeverDream</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main" class="doc">
+    <div class="container doc-layout">
+      <aside class="doc-toc" aria-label="On this page">
+        <h2>On this page</h2>
+        <a href="#summary">Summary</a>
+        <a href="#local">Data on your device</a>
+        <a href="#network">What leaves your device</a>
+        <a href="#drive">Google Drive sync</a>
+        <a href="#website">This website</a>
+        <a href="#rights">Your choices and rights</a>
+        <a href="#contact">Contact</a>
+      </aside>
+      <article class="doc-body">
+        <h1>Privacy Policy</h1>
+        <p class="updated">Last updated: December 2026 · Applies to FeverDream Browser, www.feverdream.dev and dl.feverdream.dev.</p>
+
+        <div class="callout"><strong>The short version:</strong> FeverDream is local-first. We run no analytics, no telemetry, no advertising and no user-data backend. The browser does not need a FeverDream account, and we never receive your browsing history, bookmarks or passwords.</div>
+
+        <h2 id="summary">1. Summary</h2>
+        <p>FeverDream Browser (“FeverDream”, “we”, “us”) is an open-source desktop browser. This policy explains what data the application and our websites process and why. It is written to be readable and to satisfy the transparency requirements of the Google API Services User Data Policy and the Google API Services: User Data Policy Limited Use requirements for the Drive feature.</p>
+        <ul>
+          <li><strong>No telemetry or analytics.</strong> The desktop app contains no usage analytics, crash-upload service, advertising SDK or device fingerprinting.</li>
+          <li><strong>No FeverDream account.</strong> There is nothing to sign up for. Optional sync uses your own Google account and your own Google Drive.</li>
+          <li><strong>Zero-knowledge sync.</strong> Synced data is encrypted on your device before upload. FeverDream cannot read it and does not hold the keys.</li>
+          <li><strong>Local-first storage.</strong> Browsing history, bookmarks, settings, vault records and mods live in your user profile on your computer (SQLite + files).</li>
+        </ul>
+
+        <h2 id="local">2. Data stored on your device</h2>
+        <p>FeverDream stores the following locally in its user-data directory, and does not transmit it to us:</p>
+        <ul>
+          <li>Browsing history, bookmarks, open tabs/session state, downloads metadata and tab groups.</li>
+          <li>Settings, themes, mods and installed filter lists.</li>
+          <li>Cookie and site storage for visited sites, managed by Chromium’s network stack.</li>
+          <li>Password vault metadata (KDF parameters, wrapped vault key, recovery slot) and encrypted vault records. The master password is never stored; only a local verification proof is derived from it.</li>
+          <li>OAuth refresh token, encrypted with the operating system keychain via Electron <code>safeStorage</code> when available; otherwise you re-authenticate each launch.</li>
+        </ul>
+        <p>Private windows use a non-persistent session: history, cookies and cache are discarded when the window closes.</p>
+
+        <h2 id="network">3. What leaves your device</h2>
+        <p>Like any browser, FeverDream makes network requests required for browsing. In addition:</p>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Destination</th><th>What is sent</th><th>Why</th></tr></thead>
+            <tbody>
+              <tr><td>Filter list hosts (easylist.to, pgl.yoyo.org, GitHub raw, GitLab pages)</td><td>Standard HTTPS request for the list file, with ETag/If-Modified-Since for updates</td><td>Keep Shields’ ad/tracker lists current</td></tr>
+              <tr><td>Your configured DNS-over-HTTPS resolver (default Cloudflare)</td><td>DNS queries for sites you visit</td><td>Encrypted DNS lookups</td></tr>
+              <tr><td><code>dl.feverdream.dev</code></td><td>Update check request including app version, OS and architecture</td><td>Deliver signed application updates</td></tr>
+              <tr><td><code>www.feverdream.dev/mods/gallery.json</code></td><td>Plain HTTPS GET, no identifiers</td><td>Show the optional mods gallery</td></tr>
+              <tr><td>Google OAuth and Drive APIs (only if you enable sync)</td><td>OAuth authorization code + PKCE verifier; encrypted sync bundles</td><td>Encrypted sync to your own Drive <code>appDataFolder</code></td></tr>
+              <tr><td>Have I Been Pwned (opt-in, if enabled)</td><td>First 5 hex characters of a SHA-1 password hash (k-anonymity)</td><td>Optional breach notice; off by default and not enabled in v1</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>Websites you visit receive the usual information a browser sends (IP address, User-Agent, headers, cookies), subject to FeverDream’s Shields settings such as referrer trimming, HTTPS-first and third-party cookie blocking.</p>
+
+        <h2 id="drive">4. Google Drive sync (optional)</h2>
+        <p>If you choose to connect Google Drive sync, FeverDream requests these OAuth scopes: <code>openid</code>, <code>email</code>, <code>profile</code> and <code>https://www.googleapis.com/auth/drive.appdata</code>.</p>
+        <ul>
+          <li><strong>Limited Use.</strong> FeverDream’s use of information received from Google APIs adheres to the <a href="https://developers.google.com/terms/api-services-user-data-policy" rel="noopener">Google API Services User Data Policy</a>, including the Limited Use requirements. Your Google user data is used solely to synchronize your encrypted browser data across your own devices.</li>
+          <li><strong>What we receive:</strong> nothing. OAuth tokens are exchanged directly between your device and Google. We do not operate a sync relay or backend.</li>
+          <li><strong>What Google stores:</strong> your Google account email (visible to the app after sign-in) and encrypted bundle files in the hidden <code>appDataFolder</code> of your Drive. File and record contents are AES-256-GCM ciphertext; FeverDream cannot decrypt them without your master password/recovery code.</li>
+          <li><strong>Revocation and deletion:</strong> “Disconnect” revokes the token and can delete FeverDream’s hidden app files. You can also revoke access at <a href="https://myaccount.google.com/permissions" rel="noopener">myaccount.google.com/permissions</a> or remove the app’s Drive data at <a href="https://drive.google.com/drive/settings" rel="noopener">Drive settings</a>.</li>
+          <li><strong>No sale, no advertising, no model training.</strong> We never sell Google user data, use it for advertising, or transfer it to third parties except as necessary to provide the sync feature (i.e., the request to Google’s own API) or as required by law.</li>
+          <li><strong>No human reading.</strong> No one at FeverDream can read your Google user data — we do not possess it, and it is encrypted end-to-end by your own keys.</li>
+        </ul>
+
+        <h2 id="website">5. This website and downloads</h2>
+        <p><code>www.feverdream.dev</code> is a static site hosted on Firebase Hosting (Google Cloud). <code>dl.feverdream.dev</code> is a Google Cloud Storage bucket behind Cloud CDN. Like most web infrastructure, these providers process standard access logs (IP address, user agent, requested URL, timestamp) for delivery, security and abuse prevention. We do not add analytics, tracking pixels or third-party advertising to the site, and we do not sell or share access logs.</p>
+        <p>Downloading an installer sends a request to <code>dl.feverdream.dev</code>; no account or personal information is required.</p>
+
+        <h2 id="rights">6. Your choices and rights</h2>
+        <ul>
+          <li>Use FeverDream entirely offline from sync: everything works without connecting Google.</li>
+          <li>Export or delete your browser data at any time from Settings (history, bookmarks, cookies, site data, downloads, vault backups).</li>
+          <li>Uninstalling the app removes its data; on macOS/Windows the uninstaller keeps your profile unless you delete it, and on Linux your config directory can be removed manually.</li>
+          <li>For any privacy question or request, contact us — because we hold no personal data, most requests are satisfied locally by you.</li>
+          <li>If you are in the EEA/UK/Switzerland, you have rights under GDPR; in California, under CCPA/CPRA. We do not sell personal information. To exercise a right regarding data you believe we hold, use the contact below.</li>
+        </ul>
+
+        <h2 id="contact">7. Contact and changes</h2>
+        <p>Questions: open an issue at <a href="https://github.com/feverdream/feverdream/issues" rel="noopener">github.com/feverdream/feverdream</a> or email <a href="mailto:privacy@feverdream.dev">privacy@feverdream.dev</a>. We will post material changes to this policy on this page and update the date above. Continued use after changes take effect constitutes acceptance of the revised policy.</p>
+      </article>
+    </div>
+  </main>
+
+  <footer class="site-footer footer-compact">
+    <div class="container">
+      <div class="footer-bottom">
+        <span>© <span data-year>2026</span> FeverDream contributors. MPL-2.0.</span>
+        <span><a href="/privacy">Privacy</a> · <a href="/terms">Terms</a> · <a href="/security">Security</a> · <a href="/docs">Docs</a></span>
+      </div>
+    </div>
+  </footer>
+  <script src="/app.js" defer></script>
+</body>
+</html>

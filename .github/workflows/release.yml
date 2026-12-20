@@ -1,0 +1,212 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build ${{ matrix.artifact }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            flag: --mac
+            arch_flag: --arm64
+            artifact: macos-arm64
+            platform: mac
+          - os: macos-15-intel
+            flag: --mac
+            arch_flag: --x64
+            artifact: macos-x64
+            platform: mac
+          - os: windows-latest
+            flag: --win
+            arch_flag: --x64
+            artifact: windows-x64
+            platform: win
+          - os: windows-11-arm
+            flag: --win
+            arch_flag: --arm64
+            artifact: windows-arm64
+            platform: win
+          - os: ubuntu-latest
+            flag: --linux
+            arch_flag: --x64
+            artifact: linux-x64
+            platform: linux
+          - os: ubuntu-24.04-arm
+            flag: --linux
+            arch_flag: --arm64
+            artifact: linux-arm64
+            platform: linux
+
+    env:
+      # ECS/Widevine: enable with repository secret FEVERDREAM_USE_ECS=1;
+      # FEVERDREAM_REQUIRE_ECS=1 makes a failed ECS download fatal (use for DRM releases).
+      FEVERDREAM_USE_ECS: ${{ secrets.FEVERDREAM_USE_ECS }}
+      FEVERDREAM_REQUIRE_ECS: ${{ secrets.FEVERDREAM_REQUIRE_ECS }}
+      ECS_VERSION: ${{ secrets.ECS_VERSION }}
+      ECS_TAG: ${{ secrets.ECS_TAG }}
+      APPLE_ID: ${{ secrets.APPLE_ID }}
+      APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Build desktop
+        run: npm run build:desktop
+
+      - name: Switch to Castlabs ECS (optional Widevine)
+        if: ${{ env.FEVERDREAM_USE_ECS != '' }}
+        run: node apps/desktop/scripts/use-ecs.mjs
+
+
+      - name: Package installers
+        shell: bash
+        run: |
+          npm run dist --workspace=@feverdream/desktop -- ${{ matrix.flag }} ${{ matrix.arch_flag }} --publish never
+        env:
+          # Windows Authenticode signing on win runners; macOS Developer ID on mac runners.
+          CSC_LINK: ${{ matrix.platform == 'win' && secrets.WIN_CSC_LINK || secrets.MAC_CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ matrix.platform == 'win' && secrets.WIN_CSC_KEY_PASSWORD || secrets.MAC_CSC_KEY_PASSWORD }}
+
+      - name: Generate checksums
+        shell: bash
+        run: |
+          cd apps/desktop/release
+          if command -v sha256sum >/dev/null 2>&1; then HASH="sha256sum"; else HASH="shasum -a 256"; fi
+          OUT="SHA256SUMS-${{ matrix.artifact }}.txt"
+          : > "$OUT"
+          for f in FeverDream-*; do
+            [ -f "$f" ] || continue
+            $HASH "$f" >> "$OUT" || true
+          done
+          cat "$OUT"
+
+      - name: Upload artifacts (workflow)
+        uses: actions/upload-artifact@v4
+        with:
+          name: feverdream-${{ matrix.artifact }}
+          path: |
+            apps/desktop/release/*.dmg
+            apps/desktop/release/*.zip
+            apps/desktop/release/*.exe
+            apps/desktop/release/*.AppImage
+            apps/desktop/release/*.deb
+            apps/desktop/release/*.rpm
+            apps/desktop/release/*.tar.gz
+            apps/desktop/release/*.yml
+            apps/desktop/release/*.yaml
+            apps/desktop/release/*.blockmap
+            apps/desktop/release/SHA256SUMS-*.txt
+          if-no-files-found: error
+          retention-days: 30
+
+  release:
+    name: Publish GitHub Release
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Download all build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+
+      - name: List collected artifacts
+        run: ls -la artifacts
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: artifacts/**
+          generate_release_notes: true
+          draft: false
+          prerelease: ${{ contains(github.ref_name, '-') }}
+          fail_on_unmatched_files: false
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Upload release artifacts for CDN job
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-artifacts
+          path: artifacts/**
+          if-no-files-found: error
+          retention-days: 7
+
+  publish-cdn:
+    name: Publish to dl.feverdream.dev (GCS/CDN)
+    needs: [build, release]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      GCP_WIF: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+    steps:
+      - name: Download release artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: release-artifacts
+          path: artifacts
+
+      - name: Skip notice when GCP secrets are not configured
+        if: ${{ env.GCP_WIF == '' }}
+        run: echo "GCP_WORKLOAD_IDENTITY_PROVIDER not configured — skipping CDN upload."
+
+      - name: Authenticate to Google Cloud (Workload Identity Federation)
+        if: ${{ env.GCP_WIF != '' }}
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ secrets.GCP_SERVICE_ACCOUNT }}
+
+      - name: Setup gcloud
+        if: ${{ env.GCP_WIF != '' }}
+        uses: google-github-actions/setup-gcloud@v2
+
+      - name: Upload installers and update manifests
+        if: ${{ env.GCP_WIF != '' }}
+        run: |
+          set -e
+          gsutil -m -h "Cache-Control:public, max-age=3600" cp -r artifacts/* gs://dl.feverdream.dev/releases/
+          # "latest" mirrors the most recent release for quick links on www.feverdream.dev
+          gsutil -m -h "Cache-Control:public, max-age=300" cp -r artifacts/* gs://dl.feverdream.dev/releases/latest/
+          # Update manifests need short caching so electron-updater sees new versions quickly
+          gsutil -m -h "Cache-Control:public, max-age=60" cp artifacts/latest*.yml gs://dl.feverdream.dev/releases/ || true
+          gsutil -m -h "Cache-Control:public, max-age=60" cp artifacts/latest*.yml gs://dl.feverdream.dev/releases/latest/ || true
+
+      - name: Verify manifests published
+        if: ${{ env.GCP_WIF != '' }}
+        run: |
+          gsutil ls gs://dl.feverdream.dev/releases/latest*.yml || true
+          gsutil ls gs://dl.feverdream.dev/releases/latest/ | head -40 || true

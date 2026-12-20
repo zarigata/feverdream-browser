@@ -1,0 +1,11 @@
+{
+  "name": "@feverdream/site",
+  "version": "0.1.0",
+  "private": true,
+  "description": "www.feverdream.dev official website",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "dev": "node scripts/dev.mjs",
+    "typecheck": "node -e \"console.log('static site: no typecheck')\""
+  }
+}

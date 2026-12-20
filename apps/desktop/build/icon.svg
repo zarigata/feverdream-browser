@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="FeverDream">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#151a2b"/>
+      <stop offset="1" stop-color="#0b0d14"/>
+    </linearGradient>
+    <radialGradient id="orb" cx="38%" cy="32%" r="75%">
+      <stop offset="0" stop-color="#ffc2d4"/>
+      <stop offset="0.45" stop-color="#ff5d8f"/>
+      <stop offset="1" stop-color="#a8275a"/>
+    </radialGradient>
+    <filter id="glow" x="-60%" y="-60%" width="220%" height="220%">
+      <feGaussianBlur stdDeviation="7" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+  <rect x="5" y="5" width="118" height="118" rx="27" fill="url(#bg)" stroke="#ff5d8f" stroke-opacity="0.35" stroke-width="2"/>
+  <circle cx="64" cy="59" r="37" fill="#ff5d8f" opacity="0.35" filter="url(#glow)"/>
+  <circle cx="64" cy="59" r="36" fill="url(#orb)"/>
+  <path d="M64 31 C67 48 75 56 92 59 C75 62 67 70 64 87 C61 70 53 62 36 59 C53 56 61 48 64 31 Z" fill="#fff"/>
+</svg>

@@ -1,0 +1,11 @@
+{
+  "name": "@feverdream/adblock-native",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Native (N-API) binding for Brave's adblock-rust engine used by FeverDream Shields. Optional: the desktop app falls back to the pure-TS Ghostery engine when this addon is not built.",
+  "main": "index.cjs",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "test": "node test/smoke.cjs"
+  }
+}

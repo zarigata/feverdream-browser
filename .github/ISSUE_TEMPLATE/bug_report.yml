@@ -1,0 +1,82 @@
+name: Bug report
+description: Report a reproducible problem with FeverDream Browser or the website.
+title: "[Bug]: "
+labels: ["bug", "triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to report a bug. **Do not report security vulnerabilities here** — see [SECURITY.md](https://github.com/feverdream/feverdream/blob/main/docs/SECURITY.md) for private reporting.
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Tabs / windows / navigation
+        - Shields / ad blocking
+        - Password vault
+        - Sync / Google Drive
+        - Mods / themes / sounds
+        - Media / mini player / sidebar apps
+        - Performance / resource control
+        - Settings / UI
+        - Installer / updates
+        - Website (www.feverdream.dev)
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: A clear description of the bug, including what you expected to happen instead.
+      placeholder: "When I open ..., FeverDream ... instead of ..."
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. ...
+        2. ...
+        3. ...
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: FeverDream version
+      description: From feverdream://about (or the installer filename).
+      placeholder: "0.1.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating system
+      options:
+        - macOS (Apple Silicon)
+        - macOS (Intel)
+        - Windows 11 (x64)
+        - Windows 11 (ARM64)
+        - Linux (x64)
+        - Linux (ARM64)
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs / screenshots / console errors
+      description: Attach screenshots or relevant logs. Remove any personal data first.
+      render: shell
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checklist
+      options:
+        - label: I searched existing issues and this is not a duplicate.
+          required: true
+        - label: I am not reporting a security vulnerability (those go through docs/SECURITY.md).
+          required: true

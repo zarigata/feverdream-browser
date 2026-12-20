@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Documentation — FeverDream</title>
+  <meta name="description" content="FeverDream Browser documentation: install, build from source, Shields, password vault, Google Drive sync, mods format, DRM notes, updates, default browser and troubleshooting.">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/styles.css">
+  <meta name="theme-color" content="#141415">
+  <link rel="canonical" href="https://www.feverdream.dev/docs">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="/" aria-label="FeverDream home">
+        <svg viewBox="0 0 128 128" aria-hidden="true"><rect x="4" y="4" width="120" height="120" rx="30" fill="#ff5d8f"/><path d="M48 92V38a6 6 0 0 1 6-6h32v12H60v14h22v12H60v22H48Z" fill="#1a0b11"/></svg>
+        FeverDream
+      </a>
+      <button class="nav-toggle" type="button" aria-label="Toggle navigation" aria-expanded="false" aria-controls="site-nav">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+      </button>
+      <nav class="nav" id="site-nav" aria-label="Main">
+        <a href="/#features">Features</a>
+        <a href="/#download">Download</a>
+        <a href="/docs" aria-current="page">Docs</a>
+        <a href="/security">Security</a>
+        <a class="btn btn-primary btn-sm" href="/#download">Get FeverDream</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main" class="doc">
+    <div class="container doc-layout">
+      <aside class="doc-toc" aria-label="On this page">
+        <h2>Documentation</h2>
+        <a href="#install">Install</a>
+        <a href="#build">Build from source</a>
+        <a href="#shields">Shields</a>
+        <a href="#vault">Password vault</a>
+        <a href="#sync">Drive sync</a>
+        <a href="#mods">Mods and themes</a>
+        <a href="#media">Mini player and sidebar</a>
+        <a href="#performance">Performance</a>
+        <a href="#drm">DRM and Widevine</a>
+        <a href="#default-browser">Default browser</a>
+        <a href="#updates">Updates</a>
+        <a href="#troubleshooting">Troubleshooting</a>
+        <a href="#licenses">Licenses</a>
+      </aside>
+      <article class="doc-body">
+        <h1>Documentation</h1>
+        <p class="updated">Everything you need to install, build and customize FeverDream Browser. Full repository docs live in <code>/docs</code> on GitHub.</p>
+
+        <h2 id="install">Install</h2>
+        <p>Grab the build for your platform from <a href="/#download">the download section</a>.</p>
+        <ul>
+          <li><strong>macOS (Apple Silicon / Intel):</strong> open the <code>.dmg</code>, drag FeverDream to Applications. Signed with a Developer ID and notarized by Apple. If macOS blocks a locally built unsigned copy, right-click → Open.</li>
+          <li><strong>Windows (x64 / ARM64):</strong> run <code>FeverDream-&lt;version&gt;-win-&lt;arch&gt;.exe</code>. Per-user install by default; no admin required unless you choose “install for all users”. Registers <code>feverdream://</code> and default-browser entries.</li>
+          <li><strong>Linux (x64 / ARM64):</strong> use the <code>.AppImage</code> (<code>chmod +x</code> and run), or install the <code>.deb</code>/<code>.rpm</code>. A <code>.tar.gz</code> is also published.</li>
+        </ul>
+
+        <h2 id="build">Build from source</h2>
+        <p>Prerequisites: <strong>Node.js 22 or 24 LTS</strong> and <strong>npm</strong> (the repo uses npm workspaces — no pnpm, no Rust required for the default build). Optional: Rust toolchain for the native Brave adblock-rust addon; the app falls back to the pure-TS Ghostery engine when it is absent.</p>
+        <pre><code>git clone https://github.com/feverdream/feverdream.git
+cd feverdream
+npm install
+npm run dev                 # run the desktop app in dev mode
+
+npm run typecheck           # TypeScript across workspaces
+npm test                    # vitest suites (crypto, sync-core, etc.)
+npm run build:site          # static site → apps/site/dist
+npm run build:desktop       # dist/main/*.cjs, dist/renderer, dist/assets, dist/config
+npm run dist                # electron-builder installers → apps/desktop/release/</code></pre>
+        <p>For a specific OS/arch, call electron-builder directly from the workspace, e.g. <code>npm run dist --workspace=@feverdream/desktop -- --mac --arm64 --publish never</code>. Full details: <code>docs/build.md</code>.</p>
+        <p><strong>Widevine (optional):</strong> <code>FEVERDREAM_USE_ECS=1 node apps/desktop/scripts/use-ecs.mjs</code> downloads the matching Castlabs ECS (<code>+wvcus</code>) build, verifies its <code>version</code> file and exports <code>ELECTRON_OVERRIDE_DIST_PATH</code> before packaging. See <a href="#drm">DRM and Widevine</a>.</p>
+
+        <h2 id="shields">Shields</h2>
+        <p>Shields block ads and trackers at the network layer and clean up pages with cosmetic filters and scriptlets injected at document-start. Default lists: EasyList, EasyPrivacy, Peter Lowe’s list and uBlock Origin Badware risks; optional uBlock filters and URLhaus.</p>
+        <ul>
+          <li>Click the shield badge in the toolbar for per-site controls: shield level (off / standard / aggressive), block scripts, block trackers, fingerprint noise, HTTPS upgrade, referrer trimming and allowlisting.</li>
+          <li>Global privacy defaults: HTTPS-first, DNS-over-HTTPS (Cloudflare by default), third-party cookie blocking, Do Not Track and referrer trimming.</li>
+          <li>Lists update in the background via ETag; you can also update manually in Settings → Privacy. If a site breaks, lower Shields for that site instead of disabling globally.</li>
+        </ul>
+
+        <h2 id="vault">Password vault</h2>
+        <p>Create a vault with a strong master password and save the <strong>recovery code</strong> somewhere safe (printing or writing it down). The master password never leaves your device and is never stored; FeverDream derives an Argon2id key to unwrap a random vault key.</p>
+        <ul>
+          <li>Autofill offers saved credentials on matching origins; values are inserted through an isolated preload and never exposed to page scripts.</li>
+          <li>Auto-lock after a configurable idle period, on system sleep and on screen lock. Copied passwords are cleared from the clipboard.</li>
+          <li>Import/export CSV, export an encrypted backup. Losing both master password and recovery code means the vault cannot be recovered — by design.</li>
+        </ul>
+
+        <h2 id="sync">Google Drive sync</h2>
+        <p>Sync is optional and zero-knowledge. Connect your Google account in Settings → Sync; FeverDream opens your system browser for OAuth 2.0 with PKCE (loopback redirect) and requests only <code>openid</code>, <code>email</code>, <code>profile</code> and <code>drive.appdata</code>.</p>
+        <ul>
+          <li>Synced data is encrypted on-device with your vault key before upload. Google Drive stores ciphertext bundles in the app’s hidden <code>appDataFolder</code>.</li>
+          <li>Collections: bookmarks, passwords, settings, mods, and opt-in history and open tabs. Each device writes its own bundle file, and devices merge with version vectors; conflicting password edits are kept as flagged copies.</li>
+          <li>Disconnect revokes the token and optionally deletes FeverDream’s hidden Drive files. Access tokens live only in memory; refresh tokens use the OS keychain via <code>safeStorage</code>.</li>
+          <li>Note: Drive <code>appDataFolder</code> contents can be deleted by Google or by revoking app access; keep an encrypted export as backup. While the OAuth app is in “Testing”, refresh tokens expire after 7 days and only allowlisted test users — this is a Google Cloud project setting, not a FeverDream limit (see <code>docs/GCP_SETUP.md</code>).</li>
+        </ul>
+
+        <h2 id="mods">Mods and themes</h2>
+        <p>Mods are <code>.fmod</code> files — ZIP archives containing <code>manifest.json</code> plus declarative assets (theme tokens, wallpapers, fonts, icon mappings, cursor, splash, sounds, music). Mods cannot run JavaScript and cannot load remote resources. Built-in mods: FeverDream Midnight, Neon Rift and Paper Light; a machine-readable list is at <a href="/mods/gallery.json"><code>/mods/gallery.json</code></a>.</p>
+        <pre><code>{
+  "id": "my-mod",
+  "name": "My Mod",
+  "version": "1.0.0",
+  "author": "you",
+  "description": "A short summary",
+  "schemaVersion": 1,
+  "theme": { "--fd-bg": "#0b0d14", "--fd-accent": "#ff5d8f" },
+  "sounds": { "click": "sounds/click.wav", "tabOpen": "sounds/tab-open.wav" },
+  "speedDialLayout": "grid"
+}</code></pre>
+        <p>Install from Settings → Mods (file or URL). The validator rejects path traversal, absolute paths, oversized archives/entries, unsupported extensions, remote URLs and unknown manifest fields. Full spec: <code>docs/mods-format.md</code>.</p>
+
+        <h2 id="media">Mini player, Media Hub and sidebar apps</h2>
+        <ul>
+          <li><strong>YouTube mini player:</strong> send a playing video to an in-app corner mini player or a floating always-on-top frameless window that keeps playback alive across tabs and workspaces. Standard Shields only — no YouTube ad-bypass.</li>
+          <li><strong>Media Hub:</strong> shows what each tab is playing, with play/pause/seek/next, per-site mute and media key support.</li>
+          <li><strong>Sidebar apps:</strong> pin sites like YouTube, YouTube Music, WhatsApp, Discord, Gmail, Calendar, Drive or ChatGPT into the left rail. Each app uses an isolated persistent session partition; notifications are opt-in per app.</li>
+        </ul>
+
+        <h2 id="performance">Performance and resource control</h2>
+        <ul>
+          <li><strong>Performance panel:</strong> live memory/CPU per tab, total process count, one-click kill (Hot Tabs Killer) and a system memory overview.</li>
+          <li><strong>Tab sleep:</strong> background tabs can be discarded after a configurable idle time (default 30 min) and restored on activation.</li>
+          <li><strong>Low-memory mode and background throttling</strong> reduce idle resource use. Budgets: installed size ≤ 180 MB, cold start ≤ 1.5 s, idle shell ≤ 220 MB.</li>
+        </ul>
+
+        <h2 id="drm">DRM and Widevine</h2>
+        <p>Official macOS and Windows builds use Castlabs ECS (Electron for Content Security, <code>+wvcus</code>) which includes the Widevine CDM, so major streaming services can play protected content. Production services may additionally require Castlabs EVS VMP signing, which is configured per release.</p>
+        <div class="callout"><strong>Linux:</strong> Widevine is available through ECS, but VMP signing is not offered on Linux. Some paid streaming services may refuse playback or cap quality there. Stock Electron builds (without <code>FEVERDREAM_USE_ECS=1</code>) have no Widevine at all.</div>
+        <p>FeverDream does not bypass DRM or paywalls. It is not affiliated with Castlabs, Google or any streaming provider.</p>
+
+        <h2 id="default-browser">Make FeverDream your default browser</h2>
+        <ul>
+          <li><strong>macOS:</strong> FeverDream → Settings → Default Browser, or System Settings → Desktop &amp; Dock → Default web browser.</li>
+          <li><strong>Windows:</strong> Settings → Apps → Default apps → FeverDream (or accept the in-app prompt). Protocol links <code>feverdream://</code> are registered by the installer.</li>
+          <li><strong>Linux:</strong> the <code>.deb</code>/<code>.rpm</code> install a <code>.desktop</code> entry with <code>http</code>, <code>https</code> and <code>feverdream</code> MIME handlers; use <code>xdg-settings set default-web-browser FeverDream.desktop</code> or your desktop’s default-apps panel.</li>
+        </ul>
+
+        <h2 id="updates">Updates</h2>
+        <p>FeverDream checks <code>https://dl.feverdream.dev/releases</code> for a newer signed release and verifies the manifest/artifact signature before applying it. Update metadata: <code>latest.yml</code> (Windows), <code>latest-mac.yml</code> (macOS), <code>latest-linux.yml</code> (Linux), with <code>.blockmap</code> files for differential downloads. You can check manually from <code>feverdream://about</code>.</p>
+
+        <h2 id="troubleshooting">Troubleshooting</h2>
+        <ul>
+          <li><strong>A site misbehaves:</strong> lower Shields for that origin first; use aggressive mode only when needed. Disable fingerprint noise if a site fails oddly.</li>
+          <li><strong>Sync disconnected / needs re-auth:</strong> expected if the OAuth project is in Testing (7-day refresh token expiry) or if the token was revoked. Reconnect from Settings → Sync.</li>
+          <li><strong>Vault locked out:</strong> use the recovery code. No master password + no recovery code = no recovery.</li>
+          <li><strong>Linux sandbox errors:</strong> ensure unprivileged user namespaces are enabled or run the AppImage with <code>--no-sandbox</code> only as a last resort (not recommended).</li>
+          <li><strong>Windows SmartScreen warning on unsigned dev builds:</strong> only official signed releases are endorsed; build artifacts from CI are signed when signing secrets are configured.</li>
+          <li><strong>Reset the app:</strong> quit FeverDream and remove its user-data folder (e.g. <code>~/.config/FeverDream</code> on Linux, <code>%APPDATA%\FeverDream</code> on Windows, <code>~/Library/Application Support/FeverDream</code> on macOS). Back up first — this deletes the vault.</li>
+        </ul>
+
+        <h2 id="licenses">Licenses and attributions</h2>
+        <ul>
+          <li>FeverDream source: <strong>MPL-2.0</strong>.</li>
+          <li>Shields native engine: <strong>adblock-rust</strong> by Brave Software, <strong>MPL-2.0</strong>. Fallback: <strong>@ghostery/adblocker</strong> (MPL-2.0).</li>
+          <li>Electron / Chromium (BSD-style), React (MIT), Vite (MIT), esbuild (MIT), hash-wasm (MIT), lucide-react (ISC), adm-zip (MIT), electron-updater (MIT).</li>
+          <li>Castlabs ECS distribution terms apply to Widevine-enabled builds. No Brave trademarks or logos are used; see <code>docs/legal.md</code>.</li>
+        </ul>
+      </article>
+    </div>
+  </main>
+
+  <footer class="site-footer footer-compact">
+    <div class="container">
+      <div class="footer-bottom">
+        <span>© <span data-year>2026</span> FeverDream contributors. MPL-2.0.</span>
+        <span><a href="/privacy">Privacy</a> · <a href="/terms">Terms</a> · <a href="/security">Security</a> · <a href="/docs">Docs</a></span>
+      </div>
+    </div>
+  </footer>
+  <script src="/app.js" defer></script>
+</body>
+</html>

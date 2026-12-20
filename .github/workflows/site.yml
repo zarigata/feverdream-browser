@@ -1,0 +1,63 @@
+name: Deploy site
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'apps/site/**'
+      - 'firebase.json'
+      - '.firebaserc'
+      - '.github/workflows/site.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: site-deploy
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    name: Build & deploy www.feverdream.dev
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Build static site (zero dependencies)
+        run: node apps/site/scripts/build.mjs
+
+      - name: Verify site output
+        run: |
+          set -e
+          test -f apps/site/dist/index.html
+          test -f apps/site/dist/privacy.html
+          test -f apps/site/dist/terms.html
+          test -f apps/site/dist/security.html
+          test -f apps/site/dist/docs.html
+          test -f apps/site/dist/404.html
+          test -f apps/site/dist/mods/gallery.json
+          test -f apps/site/dist/robots.txt
+          test -f apps/site/dist/sitemap.xml
+          echo "Site output verified."
+
+      - name: Skip notice when Firebase secret is not configured
+        if: ${{ env.FIREBASE_SERVICE_ACCOUNT == '' }}
+        run: echo "FIREBASE_SERVICE_ACCOUNT not configured — skipping Firebase Hosting deploy."
+
+      - name: Deploy to Firebase Hosting (live)
+        if: ${{ env.FIREBASE_SERVICE_ACCOUNT != '' }}
+        uses: FirebaseExtended/action-hosting-deploy@v0
+        with:
+          repoToken: ${{ secrets.GITHUB_TOKEN }}
+          firebaseServiceAccount: ${{ env.FIREBASE_SERVICE_ACCOUNT }}
+          projectId: feverdream-prod
+          channelId: live
+          entryPoint: apps/site
