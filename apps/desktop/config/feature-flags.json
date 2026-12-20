@@ -1,0 +1,13 @@
+{
+  "$schema": "./schema/feature-flags.schema.json",
+  "enableSync": true,
+  "enableModsGallery": true,
+  "enableResourceMonitor": true,
+  "enableMiniPlayer": true,
+  "enableYouTubeMiniPlayer": true,
+  "enableMediaHub": true,
+  "enableImporter": true,
+  "enableSidebar": true,
+  "enableWidevineByDefault": false,
+  "enableExperimentalWebPlatform": false
+}

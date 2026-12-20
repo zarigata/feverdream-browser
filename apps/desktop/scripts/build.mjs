@@ -68,6 +68,10 @@ async function main() {
 
   // 3. Static assets copied next to the app
   await cp(path.join(root, 'assets'), path.join(dist, 'assets'), { recursive: true });
+  // `config/` ships read-only defaults that the main process reads at
+  // startup. It must always exist (even if empty) so the dist has the
+  // directory layout electron-builder expects.
+  await mkdir(path.join(root, 'config'), { recursive: true });
   await cp(path.join(root, 'config'), path.join(dist, 'config'), { recursive: true });
 
   console.log('\nFeverDream desktop build complete →', dist);

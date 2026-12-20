@@ -1,0 +1,20 @@
+{
+  "$schema": "./schema/defaults.schema.json",
+  "themeId": "midnight-studio",
+  "accentColor": "",
+  "homepage": "feverdream://newtab",
+  "searchEngine": "duckduckgo",
+  "newTabUrl": "feverdream://newtab",
+  "shieldLevel": "standard",
+  "sendDoNotTrack": true,
+  "httpsOnly": true,
+  "blockThirdPartyCookies": true,
+  "blockFingerprinting": true,
+  "showBookmarksBar": false,
+  "tabSleepMinutes": 30,
+  "autoUpdate": true,
+  "updateChannel": "stable",
+  "vaultAutoLockMinutes": 10,
+  "defaultDownloadPath": "",
+  "language": "en"
+}
