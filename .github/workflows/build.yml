@@ -89,16 +89,28 @@ jobs:
       - name: Package installers
         shell: bash
         run: |
+          # electron-builder treats even an EMPTY CSC_LINK as a file path
+          # ("<cwd> not a file" on macOS when no signing cert is configured),
+          # so only export the signing vars when the matching secret exists.
+          if [ "${{ matrix.platform }}" = "win" ]; then
+            SIGN_LINK="${{ secrets.WIN_CSC_LINK }}"
+            SIGN_PASS="${{ secrets.WIN_CSC_KEY_PASSWORD }}"
+          else
+            SIGN_LINK="${{ secrets.MAC_CSC_LINK }}"
+            SIGN_PASS="${{ secrets.MAC_CSC_KEY_PASSWORD }}"
+          fi
+          if [ -n "$SIGN_LINK" ]; then
+            export CSC_LINK="$SIGN_LINK"
+            export CSC_KEY_PASSWORD="$SIGN_PASS"
+          else
+            unset CSC_LINK CSC_KEY_PASSWORD
+          fi
           npm run dist --workspace=@feverdream/desktop -- ${{ matrix.flag }} ${{ matrix.arch_flag }} --publish never
         env:
           # macOS notarization (electron-builder reads these directly)
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-          # Windows signing: electron-builder reads CSC_LINK/CSC_KEY_PASSWORD per platform;
-          # expose WIN_CSC_* as the generic vars only on Windows.
-          CSC_LINK: ${{ matrix.platform == 'win' && secrets.WIN_CSC_LINK || secrets.MAC_CSC_LINK }}
-          CSC_KEY_PASSWORD: ${{ matrix.platform == 'win' && secrets.WIN_CSC_KEY_PASSWORD || secrets.MAC_CSC_KEY_PASSWORD }}
 
       - name: List release artifacts
         if: always()

@@ -84,11 +84,23 @@ jobs:
       - name: Package installers
         shell: bash
         run: |
+          # electron-builder treats even an EMPTY CSC_LINK as a file path
+          # ("<cwd> not a file" on macOS when no signing cert is configured),
+          # so only export the signing vars when the matching secret exists.
+          if [ "${{ matrix.platform }}" = "win" ]; then
+            SIGN_LINK="${{ secrets.WIN_CSC_LINK }}"
+            SIGN_PASS="${{ secrets.WIN_CSC_KEY_PASSWORD }}"
+          else
+            SIGN_LINK="${{ secrets.MAC_CSC_LINK }}"
+            SIGN_PASS="${{ secrets.MAC_CSC_KEY_PASSWORD }}"
+          fi
+          if [ -n "$SIGN_LINK" ]; then
+            export CSC_LINK="$SIGN_LINK"
+            export CSC_KEY_PASSWORD="$SIGN_PASS"
+          else
+            unset CSC_LINK CSC_KEY_PASSWORD
+          fi
           npm run dist --workspace=@feverdream/desktop -- ${{ matrix.flag }} ${{ matrix.arch_flag }} --publish never
-        env:
-          # Windows Authenticode signing on win runners; macOS Developer ID on mac runners.
-          CSC_LINK: ${{ matrix.platform == 'win' && secrets.WIN_CSC_LINK || secrets.MAC_CSC_LINK }}
-          CSC_KEY_PASSWORD: ${{ matrix.platform == 'win' && secrets.WIN_CSC_KEY_PASSWORD || secrets.MAC_CSC_KEY_PASSWORD }}
 
       - name: Generate checksums
         shell: bash

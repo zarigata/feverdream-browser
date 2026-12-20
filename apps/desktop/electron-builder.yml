@@ -87,6 +87,11 @@ nsis:
 
 linux:
   icon: build/icon.png
+  # electron-builder derives the executable name from `name` when unset, and
+  # our scoped package name `@feverdream/desktop` sanitizes to `@feverdreamdesktop`,
+  # which is rejected by AppImage ("contains characters that cannot be safely
+  # used in file paths"). Pin the binary name explicitly.
+  executableName: feverdream
   category: Network;WebBrowser
   synopsis: Lightweight, private, customizable browser
   description: FeverDream is a lightweight, private browser with Shields, a zero-knowledge password vault, encrypted Google Drive sync, and GX-style mods and themes.
