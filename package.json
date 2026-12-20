@@ -19,7 +19,7 @@
     "dev": "npm run dev --workspace=@feverdream/desktop"
   },
   "devDependencies": {
-    "@types/node": "^24.0.0",
+    "@types/node": "^26.6.12",
     "tsx": "^4.20.6",
     "typescript": "^5.9.3",
     "vitest": "^3.2.4"
