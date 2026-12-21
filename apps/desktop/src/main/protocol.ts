@@ -7,9 +7,11 @@
 // In development (FEVERDREAM_RENDERER_URL set) documents are loaded from the
 // Vite dev server instead and this handler is not used.
 import { protocol, net } from 'electron';
+import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseInternalUrl } from '../shared/url';
+import { INTERNAL_DOC_CSP } from '../shared/csp';
 import { log } from './logger';
 
 export interface RendererPaths {
@@ -87,6 +89,15 @@ async function handleProtocolRequest(paths: RendererPaths, request: Request): Pr
       const base = path.normalize(paths.rendererDir);
       const candidate = path.normalize(path.join(base, rel));
       if (!candidate.startsWith(base + path.sep) && candidate !== base) return new Response('Not found', { status: 404 });
+      // Resolve symlinks: a link planted inside rendererDir must not escape
+      // it (lexical jail alone would serve the target).
+      try {
+        const realBase = fs.realpathSync(base);
+        const realCandidate = fs.realpathSync(candidate);
+        if (!realCandidate.startsWith(realBase + path.sep) && realCandidate !== realBase) return new Response('Not found', { status: 404 });
+      } catch {
+        return new Response('Not found', { status: 404 });
+      }
       return serveFile(candidate);
     }
 
@@ -98,6 +109,7 @@ async function handleProtocolRequest(paths: RendererPaths, request: Request): Pr
     const headers = new Headers(res.headers);
     headers.set('content-type', 'text/html; charset=utf-8');
     headers.set('cache-control', 'no-cache');
+    headers.set('content-security-policy', INTERNAL_DOC_CSP);
     return new Response(res.body, { status: 200, headers });
   } catch (err) {
     log.error('feverdream:// handler failed for', request.url, err);

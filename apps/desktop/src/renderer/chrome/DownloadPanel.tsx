@@ -96,7 +96,7 @@ export function DownloadPanel({ onClose }: { onClose: () => void }) {
                 <div className="download-meta faint">
                   {d.state === 'progressing' && d.totalBytes > 0 ? (
                     <>
-                      {formatBytes(d.receivedBytes)} / {formatBytes(d.totalBytes)} · {Math.round((d.receivedBytes / d.totalBytes) * 100)}%
+                      {formatBytes(d.receivedBytes)} / {formatBytes(d.totalBytes)} · {Math.round(Math.min(100, Math.max(0, (d.receivedBytes / d.totalBytes) * 100)))}%
                     </>
                   ) : d.state === 'completed' ? (
                     <>
@@ -110,7 +110,7 @@ export function DownloadPanel({ onClose }: { onClose: () => void }) {
                 </div>
                 {d.state === 'progressing' && (
                   <div className="progress" style={{ marginTop: 6 }}>
-                    <div style={{ width: `${d.totalBytes > 0 ? Math.min(100, (d.receivedBytes / d.totalBytes) * 100) : 0}%` }} />
+                    <div style={{ width: `${d.totalBytes > 0 ? Math.min(100, Math.max(0, (d.receivedBytes / d.totalBytes) * 100)) : 0}%` }} />
                   </div>
                 )}
                 <div className="row" style={{ gap: 2, marginTop: 6 }}>

@@ -118,7 +118,7 @@ export function NewTabPage() {
       await fd.tabs.create({ url: q });
       return;
     }
-    if (/^(https?|file|about|data|view-source):/i.test(q)) {
+    if (/^(https?|about|data|view-source):/i.test(q)) {
       await fd.tabs.create({ url: q });
       return;
     }
@@ -297,7 +297,7 @@ export function NewTabPage() {
             </button>
           </div>
           <div className="divider" />
-          <div className="faint" style={{ fontSize: 11.5, marginBottom: 8 }}>
+          <div className="faint" style={{ fontSize: 12, marginBottom: 8 }}>
             Suggestions
           </div>
           <div className="row wrap" style={{ gap: 6 }}>
@@ -342,7 +342,7 @@ export function NewTabPage() {
             <div className="meter" aria-hidden="true">
               <span style={{ width: `${Math.min(100, ((blockedSession ?? 0) / Math.max(50, blockedSession ?? 0)) * 100)}%` }} />
             </div>
-            <div className="faint" style={{ fontSize: 11.5, marginTop: 8 }}>
+            <div className="faint" style={{ fontSize: 12, marginTop: 8 }}>
               Filter lists run locally. Nothing is sent to a server.
             </div>
           </div>

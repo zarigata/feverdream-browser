@@ -46,7 +46,7 @@ export function cleanSidebarUrl(url: unknown): string {
   try {
     const parsed = new URL(trimmed);
     if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return '';
-    return trimmed;
+    return `${parsed.protocol}//${parsed.host}${parsed.pathname}${parsed.search}${parsed.hash}`;
   } catch {
     return '';
   }
@@ -75,9 +75,19 @@ export class SidebarService implements SidebarServiceContract {
   }
 
   private seedDefaults(): void {
-    const row = this.db.get<{ count: number }>('SELECT COUNT(*) AS count FROM sidebar_apps');
-    if ((row?.count ?? 0) > 0) return;
+    // Seed once ever, not on "table empty": deleting all sidebar apps
+    // must survive a restart (same fix as shortcuts). Legacy profiles
+    // seeded by the count-based version have rows but no flag — adopt
+    // them (set flag, skip insert) instead of re-seeding into a UNIQUE
+    // constraint failure.
+    if (this.db.get<{ value: string }>("SELECT value FROM meta WHERE key = 'sidebar_seeded'")?.value) return;
+    const seeded = this.db.get<{ count: number }>('SELECT COUNT(*) AS count FROM sidebar_apps')?.count ?? 0;
+    if (seeded > 0) {
+      this.db.run("INSERT OR REPLACE INTO meta (key, value) VALUES ('sidebar_seeded', '1')");
+      return;
+    }
     this.db.tx(() => {
+      this.db.run("INSERT OR REPLACE INTO meta (key, value) VALUES ('sidebar_seeded', '1')");
       DEFAULT_SIDEBAR_APPS.forEach((app, index) => {
         this.db.run(
           `INSERT INTO sidebar_apps (id, name, url, icon, partition, enabled, sort_order, notifications, pinned)
@@ -179,7 +189,7 @@ export class SidebarService implements SidebarServiceContract {
       url: patch.url !== undefined ? cleanSidebarUrl(patch.url) : current.url,
       icon: patch.icon !== undefined ? (typeof patch.icon === 'string' ? patch.icon : null) : current.icon,
       enabled: patch.enabled !== undefined ? !!patch.enabled : current.enabled,
-      order: patch.order !== undefined ? patch.order : current.order,
+      order: patch.order !== undefined && Number.isFinite(patch.order) ? Math.max(0, Math.floor(patch.order)) : current.order,
       notifications: patch.notifications !== undefined ? !!patch.notifications : current.notifications,
       pinned: patch.pinned !== undefined ? !!patch.pinned : current.pinned,
       badge: patch.badge !== undefined ? patch.badge : current.badge,
@@ -217,6 +227,11 @@ export class SidebarService implements SidebarServiceContract {
   }
 
   reorder(ids: string[]): void {
+    // Only a full permutation of existing ids may renumber: a partial or
+    // foreign list would leave omitted rows on stale sort_order values and
+    // silently reorder the list (same guard as bookmarks/tabs reorder).
+    const existing = this.list().map((a) => a.id);
+    if (ids.length !== existing.length || new Set(ids).size !== ids.length || !ids.every((id) => existing.includes(id))) return;
     this.db.tx(() => {
       ids.forEach((id, index) => {
         this.db.run('UPDATE sidebar_apps SET sort_order = ? WHERE id = ?', index, id);

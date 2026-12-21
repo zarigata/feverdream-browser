@@ -46,6 +46,25 @@ afterEach(() => {
 });
 
 describe('VaultServiceImpl', () => {
+  it('survives double unlock, wrong password while unlocked, and lock/unlock cycle', async () => {
+    const { vault } = setup();
+    await vault.init();
+    await vault.initVault(PASSWORD);
+    // Equivalent sequences must converge: unlock, unlock, wrong, lock, unlock.
+    await vault.unlock(PASSWORD);
+    await vault.unlock(PASSWORD);
+    await expect(vault.unlock('wrong-password')).rejects.toThrow('Invalid master password');
+    expect(vault.status().unlocked).toBe(true);
+    await vault.lock();
+    expect(vault.status().locked).toBe(true);
+    await expect(vault.unlock('wrong-password')).rejects.toThrow('Invalid master password');
+    expect(vault.status().locked).toBe(true);
+    await vault.unlock(PASSWORD);
+    expect(vault.status().unlocked).toBe(true);
+    await vault.setAutoLock(-1);
+    expect(vault.status().autoLockMinutes).toBe(0);
+  });
+
   it('initializes, unlocks, persists entries and encrypts at rest', async () => {
     const { vault, db, bus } = setup();
     const events: string[] = [];

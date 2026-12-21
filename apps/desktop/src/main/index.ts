@@ -34,6 +34,7 @@ import { DownloadManager } from './downloads-manager';
 import { registerIpcHandlers } from './ipc';
 import { registerContentBridge, AutofillCache } from './content-bridge';
 import { configureSessionHardening, wirePermissionPrompts } from './security';
+import { createPendingRegistry } from './permissions-pending';
 import { APP_ID, APP_NAME, APP_URL, DEFAULT_SETTINGS, INTERNAL_PAGE_URLS } from '../shared/defaults';
 import { resolveDohUrl } from '../shared/doh';
 import { IPC } from '../shared/ipc';
@@ -352,7 +353,7 @@ async function boot(): Promise<void> {
 
   // Permission prompts: broadcast the pending request to the owning window's
   // chrome UI and resolve when the user answers (or after a timeout).
-  const pendingResolvers = new Map<string, (decision: 'allow' | 'deny', remember: boolean) => void>();
+  const pending = createPendingRegistry();
   context.permissions.request = async (tabId, origin, permission, details) => {
     const payload = {
       id: `${Date.now()}-${Math.random().toString(36).slice(2)}`,
@@ -364,23 +365,9 @@ async function boot(): Promise<void> {
     const tab = tabId ? context.tabs.get(tabId) : null;
     const wid = tab?.windowId ?? context.windows.getActiveWindowId() ?? undefined;
     context.windows.broadcast(IPC.permissionsPending, payload, { windowId: wid });
-    return new Promise<boolean>((resolve) => {
-      const timer = setTimeout(() => {
-        pendingResolvers.delete(payload.id);
-        resolve(false);
-      }, 120_000);
-      pendingResolvers.set(payload.id, (decision, remember) => {
-        clearTimeout(timer);
-        pendingResolvers.delete(payload.id);
-        if (remember) context.permissions.set(origin, permission, decision);
-        resolve(decision === 'allow');
-      });
-    });
+    return pending.request(payload.id, 120_000, (decision) => context.permissions.set(origin, permission, decision));
   };
-  context.permissions.respond = (id: string, decision: 'allow' | 'deny', remember: boolean) => {
-    const resolver = pendingResolvers.get(id);
-    if (resolver) resolver(decision, remember);
-  };
+  context.permissions.respond = (id: string, decision: 'allow' | 'deny', remember: boolean) => pending.respond(id, decision, remember);
 
   /* ---------------------------- content bridge -------------------------- */
 

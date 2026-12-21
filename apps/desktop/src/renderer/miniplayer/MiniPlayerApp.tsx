@@ -90,7 +90,7 @@ export function MiniPlayerApp() {
         </div>
 
         <div className="row" style={{ gap: 8 }}>
-          <span className="faint mono" style={{ fontSize: 11 }}>
+          <span className="faint mono" style={{ fontSize: 12 }}>
             {formatDuration(progress)}
           </span>
           <input
@@ -109,7 +109,7 @@ export function MiniPlayerApp() {
             className="range"
             aria-label="Seek"
           />
-          <span className="faint mono" style={{ fontSize: 11 }}>
+          <span className="faint mono" style={{ fontSize: 12 }}>
             {formatDuration(media?.duration ?? 0)}
           </span>
         </div>

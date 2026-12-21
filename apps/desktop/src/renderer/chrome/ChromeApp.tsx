@@ -38,8 +38,7 @@ import { ThemePopover } from './ThemePopover';
 import { cx, displayUrl, fd, isMac, playSound, configureSounds, applyTheme } from '../lib/fd';
 import { THEMES, resolveThemeId } from '../lib/themes';
 import { TitleBar } from './TitleBar';
-
-const GROUP_COLORS = ['#ff5d8f', '#c2410c', '#39d98a', '#d9a441', '#4cc38a'];
+import { GROUP_COLORS } from '../lib/groups';
 
 export function ChromeApp() {
   const state = useBrowserState();
@@ -445,7 +444,7 @@ export function ChromeApp() {
             </button>
           ))}
           {bookmarks.length === 0 && (
-            <span className="faint" style={{ fontSize: 11.5, padding: '0 6px' }}>
+            <span className="faint" style={{ fontSize: 12, padding: '0 6px' }}>
               Bookmark a page with the star to pin it here.
             </span>
           )}

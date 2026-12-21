@@ -14,6 +14,7 @@ const LEGACY_THEMES: Record<string, string> = {
   'paper-light': 'paper-editorial',
 };
 
+const THEME_IDS = new Set(['midnight-studio', 'paper-editorial', 'nord-frost', 'monokai-terminal', 'solarized-dark', 'porcelain-light']);
 const DENSITIES = new Set(['compact', 'comfortable', 'spacious']);
 const TAB_LAYOUTS = new Set(['horizontal', 'vertical', 'compact']);
 const STARTUP_MODES = new Set(['newtab', 'restore', 'continue', 'homepage']);
@@ -61,7 +62,7 @@ function safePageUrl(value: unknown, fallback: string, opts: { allowEmpty?: bool
 function normalizeSettings(s: Partial<Settings>): Settings {
   const d = DEFAULT_SETTINGS;
   const rawTheme = str(s.themeId, d.themeId).trim();
-  const mappedTheme = LEGACY_THEMES[rawTheme] ?? (rawTheme || d.themeId);
+  const mappedTheme = LEGACY_THEMES[rawTheme] ?? (THEME_IDS.has(rawTheme) ? rawTheme : d.themeId);
   const rawAccent = typeof s.accentColor === 'string' ? s.accentColor.trim() : '';
   // Old installs stored the brand rose as a literal custom accent alongside
   // legacy theme ids; clear it so the mapped theme's own accent applies.
@@ -76,7 +77,9 @@ function normalizeSettings(s: Partial<Settings>): Settings {
   return {
     themeId: mappedTheme,
     accentColor,
-    customCss: str(s.customCss, d.customCss),
+    // Bound custom CSS so a hostile/corrupt sync payload cannot ship a
+    // multi-megabyte stylesheet parsed on every theme change.
+    customCss: str(s.customCss, d.customCss).slice(0, 100_000),
     density: enumStr(s.density, DENSITIES, d.density),
     tabLayout: enumStr(s.tabLayout, TAB_LAYOUTS, d.tabLayout),
     showBookmarksBar: bool(s.showBookmarksBar, d.showBookmarksBar),
@@ -165,7 +168,13 @@ export class SettingsServiceImpl implements SettingsService {
     const previous = this.get();
     const next = normalizeSettings({ ...DEFAULT_SETTINGS });
     this.file.set(next);
-    for (const cb of this.listeners) cb(next, previous);
+    for (const cb of this.listeners) {
+      try {
+        cb(next, previous);
+      } catch (err) {
+        console.error('[settings] listener failed', err);
+      }
+    }
     return next;
   }
 

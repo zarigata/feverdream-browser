@@ -22,12 +22,17 @@ function originFor(url: string): string {
   }
 }
 
+const NEGATIVE_TTL_MS = 5 * 60 * 1000;
+
 export class FaviconCache {
   private readonly db: Db;
   private readonly inflight = new Map<string, Promise<string | null>>();
+  private readonly fetchFn: typeof fetch;
+  private readonly misses = new Map<string, number>();
 
-  constructor(db: Db) {
+  constructor(db: Db, fetchFn?: typeof fetch) {
     this.db = db;
+    this.fetchFn = fetchFn ?? globalThis.fetch.bind(globalThis);
   }
 
   get(domain: string): string | null {
@@ -64,6 +69,11 @@ export class FaviconCache {
     const cached = this.get(domain);
     if (cached) return Promise.resolve(cached);
 
+    // Negative cache (in-memory, short TTL): a domain that 404s / returns a
+    // non-image should not refetch on every navigation.
+    const missedAt = this.misses.get(domain);
+    if (missedAt && Date.now() - missedAt < NEGATIVE_TTL_MS) return Promise.resolve(null);
+
     const existing = this.inflight.get(domain);
     if (existing) return existing;
 
@@ -78,7 +88,7 @@ export class FaviconCache {
   private async fetchAndCache(domain: string, origin: string): Promise<string | null> {
     try {
       const target = `${origin}/favicon.ico`;
-      const res = await fetch(target, {
+      const res = await this.fetchFn(target, {
         method: 'GET',
         redirect: 'follow',
         signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
@@ -94,6 +104,8 @@ export class FaviconCache {
       return dataUrl;
     } catch {
       return null;
+    } finally {
+      if (!this.get(domain)) this.misses.set(domain, Date.now());
     }
   }
 }

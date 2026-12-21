@@ -118,7 +118,7 @@ export function ShieldPanel({ tab, windowId, onClose, onNavigate }: Props) {
             <Shield size={16} strokeWidth={1.5} />
             <span className="shield-host">Shields on {host}</span>
           </div>
-          <div className="faint" style={{ fontSize: 11.5, marginTop: 2 }}>
+          <div className="faint" style={{ fontSize: 12, marginTop: 2 }}>
             {enabled ? 'Protections are active for this site' : 'Shields are turned off for this site'}
           </div>
         </div>

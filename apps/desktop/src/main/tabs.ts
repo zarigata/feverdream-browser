@@ -375,7 +375,9 @@ export class TabManager implements TabManagerContract {
 
   async reorder(windowId: string, tabIds: string[]): Promise<void> {
     const current = this.order.get(windowId) ?? [];
-    if (tabIds.length !== current.length) return;
+    // Require a full permutation: a duplicate id (e.g. [a,a,b]) would
+    // drop one tab from the order while duplicating another.
+    if (tabIds.length !== current.length || new Set(tabIds).size !== tabIds.length) return;
     const set = new Set(current);
     if (!tabIds.every((id) => set.has(id))) return;
     this.order.set(windowId, [...tabIds]);

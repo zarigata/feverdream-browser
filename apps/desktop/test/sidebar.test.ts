@@ -54,6 +54,16 @@ describe('SidebarService', () => {
     expect(svc2.list()).toHaveLength(DEFAULT_SIDEBAR_APPS.length);
   });
 
+  it('stays empty across restart after the user removes every app', async () => {
+    const { ctx } = makeCtx();
+    const svc = new SidebarService(ctx);
+    for (const app of svc.list()) await svc.remove(app.id);
+    expect(svc.list()).toHaveLength(0);
+    db.close();
+    const svc2 = new SidebarService(makeCtx().ctx);
+    expect(svc2.list()).toHaveLength(0);
+  });
+
   it('adds with slug id + partition, updates, reorders and removes', async () => {
     const { ctx } = makeCtx();
     const changes: SidebarApp[][] = [];
@@ -79,7 +89,7 @@ describe('SidebarService', () => {
     expect(updated?.name).toBe('Renamed');
     expect(updated?.enabled).toBe(false);
     expect(updated?.badge).toBe(4);
-    expect(updated?.url).toBe('https://myapp.example');
+    expect(updated?.url).toBe('https://myapp.example/');
     expect(svc.list().find((a) => a.id === added.id)?.name).toBe('Renamed');
     expect(svc.update('missing', { name: 'x' })).toBeNull();
 

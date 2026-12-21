@@ -137,7 +137,7 @@ export function HistoryPage() {
                     </button>
                   </div>
                   <div className="row" style={{ gap: 4, flexShrink: 0 }}>
-                    <span className="faint mono" style={{ fontSize: 11 }} title={formatDate(e.visitedAt)}>
+                    <span className="faint mono" style={{ fontSize: 12 }} title={formatDate(e.visitedAt)}>
                       {timeAgo(e.visitedAt)}
                       {e.visitCount > 1 ? ` · ${e.visitCount}×` : ''}
                     </span>

@@ -594,7 +594,7 @@ export function PasswordsPage() {
                           </span>
                         )}
                       </div>
-                      <div className="faint" style={{ fontSize: 11.5, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                      <div className="faint" style={{ fontSize: 12, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                         {e.username || '(no username)'}
                         {host ? ` · ${host}` : ''} · updated {timeAgo(e.updatedAt)}
                       </div>
@@ -606,7 +606,7 @@ export function PasswordsPage() {
                           <span className="mono" style={{ userSelect: 'text', fontSize: 12, color: 'var(--fd-accent)' }}>
                             {full.password}
                           </span>
-                          {full.notes && <span className="faint" style={{ fontSize: 11.5 }}>{full.notes}</span>}
+                          {full.notes && <span className="faint" style={{ fontSize: 12 }}>{full.notes}</span>}
                         </div>
                       )}
                     </div>
@@ -633,7 +633,7 @@ export function PasswordsPage() {
                         void fd.vault.copyUsername(e.id).then(() => show('Username copied'));
                       }}
                     >
-                      <span style={{ fontSize: 11, fontWeight: 500 }}>U</span>
+                      <span style={{ fontSize: 12, fontWeight: 500 }}>U</span>
                     </button>
                     <button
                       className="icon-btn"
@@ -728,7 +728,7 @@ export function PasswordsPage() {
         )}
         <div className="divider" />
         <div className="row between">
-          <span className="faint" style={{ fontSize: 11.5 }}>
+          <span className="faint" style={{ fontSize: 12 }}>
             Auto-lock after inactivity
           </span>
           <select

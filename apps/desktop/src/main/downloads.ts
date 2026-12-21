@@ -79,6 +79,14 @@ export class DownloadsRepo implements DownloadsRepoContract {
   }
 
   upsert(item: DownloadItem): void {
+    // Terminal states absorb stale late events: a delayed `progressing`
+    // callback arriving after `cancelled`/`completed` must not resurrect
+    // the download. Allow terminal→terminal (e.g. restart reconcile).
+    const existing = this.get(item.id);
+    if (existing && (existing.state === 'completed' || existing.state === 'cancelled' || existing.state === 'interrupted')
+        && (item.state === 'progressing' || item.state === 'paused')) {
+      return;
+    }
     this.db.run(
       `INSERT INTO downloads (id, url, filename, save_path, total_bytes, received_bytes, state, paused, start_time, end_time, mime_type, danger)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)

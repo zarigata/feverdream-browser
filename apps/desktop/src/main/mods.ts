@@ -611,6 +611,16 @@ export class ModsService implements ModsServiceContract {
     if (parsed.protocol !== 'https:') {
       return { ok: false, error: 'mods must be downloaded over https' };
     }
+    // SSRF guard: refuse loopback, private, link-local and *.local hosts —
+    // a mod URL must point at a public server, never the local machine or
+    // cloud metadata endpoints.
+    const host = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, '');
+    const isPrivate =
+      host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.local') ||
+      host === '::1' || host.startsWith('::ffff:') ||
+      /^(127\.|10\.|172\.(1[6-9]|2\d|3[01])\.|192\.168\.|169\.254\.|0\.|100\.(6[4-9]|[7-9]\d|12[0-7])\.)/.test(host) ||
+      /^(fe80|fc00|fd00|ff)/.test(host) || host.includes(':');
+    if (isPrivate) return { ok: false, error: 'mod URL must point at a public host' };
     const tmpFile = path.join(this.modsDir, 'tmp', `download-${randomUUID()}.fmod`);
     try {
       this.ensureDirs();
@@ -646,6 +656,8 @@ export class ModsService implements ModsServiceContract {
   }
 
   async uninstall(id: string): Promise<void> {
+    // Reject path-traversal ids before touching the filesystem.
+    if (typeof id !== 'string' || !ID_RE.test(id)) return;
     if (BUILTIN_MODS.some((m) => m.id === id)) return;
     this.loadIndex();
     const idx = this.index.findIndex((m) => m.manifest.id === id);

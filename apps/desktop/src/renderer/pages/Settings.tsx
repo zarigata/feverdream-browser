@@ -177,7 +177,7 @@ function Row({ label, desc, children }: { label: string; desc?: string; children
       <div className="panel-row" style={{ padding: '10px 0', borderBottom: '1px solid var(--fd-border)' }}>
         <div style={{ minWidth: 0 }}>
           <div style={{ fontWeight: 500, fontSize: 13 }}>{label}</div>
-          {desc && <div className="faint" style={{ fontSize: 11.5, marginTop: 2, maxWidth: 460 }}>{desc}</div>}
+          {desc && <div className="faint" style={{ fontSize: 12, marginTop: 2, maxWidth: 460 }}>{desc}</div>}
         </div>
         <div className="row" style={{ gap: 8, flexShrink: 0 }}>
           {children}
@@ -311,7 +311,7 @@ function AppearanceSection({ s, update, show: _show }: { s: Settings; update: (p
           <input type="range" min={0} max={1} step={0.05} value={s.backgroundMusicVolume} onChange={(e) => void update({ backgroundMusicVolume: Number(e.target.value) })} style={{ width: 150, accentColor: 'var(--fd-accent)' }} />
           <span className="faint mono">{Math.round(s.backgroundMusicVolume * 100)}%</span>
         </Row>
-        <div className="faint" style={{ fontSize: 11.5, marginTop: 10 }}>
+        <div className="faint" style={{ fontSize: 12, marginTop: 10 }}>
           Looking for themes, sounds and wallpapers? Open the <a href="feverdream://mods" onClick={(e) => { e.preventDefault(); void fd.tabs.create({ url: 'feverdream://mods' }); }}>Mods gallery</a>.
         </div>
       </div>
@@ -329,7 +329,7 @@ function AppearanceSection({ s, update, show: _show }: { s: Settings; update: (p
             onChange={(e) => void update({ customCss: e.target.value })}
           />
         </div>
-        <div className="faint" style={{ fontSize: 11.5 }}>
+        <div className="faint" style={{ fontSize: 12 }}>
           Applied to the browser chrome and internal pages. CSS variables like <span className="mono">--fd-accent</span>, <span className="mono">--fd-bg</span> and <span className="mono">--fd-surface</span> are available.
         </div>
       </div>
@@ -481,7 +481,7 @@ function ShieldsSection({ s, update, show }: { s: Settings; update: (p: Partial<
             ]}
           />
         </Row>
-        <div className="faint" style={{ fontSize: 11.5, marginTop: 8 }}>
+        <div className="faint" style={{ fontSize: 12, marginTop: 8 }}>
           Per-site overrides are managed from the shield button in the address bar.{" "}
           <button className="btn ghost sm" onClick={() => void fd.shields.resetAllSites().then(() => show('All per-site shield settings reset'))}>
             <RefreshCw size={16} strokeWidth={1.5} /> Reset all site settings
@@ -516,7 +516,7 @@ function ShieldsSection({ s, update, show }: { s: Settings; update: (p: Partial<
                 <tr key={l.id}>
                   <td>
                     <div style={{ fontWeight: 500 }}>{l.name}</div>
-                    <div className="faint mono" style={{ fontSize: 10.5 }}>
+                    <div className="faint mono" style={{ fontSize: 12 }}>
                       {l.url}
                     </div>
                   </td>

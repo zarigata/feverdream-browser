@@ -36,7 +36,7 @@ export function ThemePopover({ settings, onClose, onChanged }: Props) {
     <div className="popover theme-popover" role="dialog" aria-label="Theme and accent" onKeyDown={(e) => e.key === 'Escape' && onClose()}>
       <div className="panel-row" style={{ marginBottom: 10 }}>
         <div className="panel-title">Theme</div>
-        <span className="faint" style={{ fontSize: 11 }}>
+        <span className="faint" style={{ fontSize: 12 }}>
           {THEMES.length} built in
         </span>
       </div>

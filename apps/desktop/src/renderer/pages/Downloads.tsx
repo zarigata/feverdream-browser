@@ -84,7 +84,7 @@ export function DownloadsPage() {
         </div>
         {d.state === 'progressing' && (
           <div className="progress" style={{ marginTop: 6, maxWidth: 300 }}>
-            <div style={{ width: `${d.totalBytes > 0 ? Math.min(100, (d.receivedBytes / d.totalBytes) * 100) : 0}%` }} />
+            <div style={{ width: `${d.totalBytes > 0 ? Math.min(100, Math.max(0, (d.receivedBytes / d.totalBytes) * 100)) : 0}%` }} />
           </div>
         )}
       </td>
@@ -92,7 +92,7 @@ export function DownloadsPage() {
       <td className="mono" style={{ whiteSpace: 'nowrap' }}>
         {d.totalBytes > 0 ? `${formatBytes(d.receivedBytes)} / ${formatBytes(d.totalBytes)}` : formatBytes(d.receivedBytes)}
       </td>
-      <td className="faint mono" style={{ whiteSpace: 'nowrap', fontSize: 11.5 }}>
+      <td className="faint mono" style={{ whiteSpace: 'nowrap', fontSize: 12 }}>
         {formatDate(d.startTime)}
       </td>
       <td>

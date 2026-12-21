@@ -400,7 +400,7 @@ describe('Google Drive sync end-to-end', () => {
     const A = makeDevice(google, 'device-a', accountA);
     await A.vault.init();
     await A.vault.initVault(PASSWORD);
-    A.settings.set({ themeId: 'neon-sunset', accentColor: '#00ffaa', showBookmarksBar: false });
+    A.settings.set({ themeId: 'solarized-dark', accentColor: '#00ffaa', showBookmarksBar: false });
     await A.sync.init();
     await A.sync.syncNow();
 
@@ -425,7 +425,7 @@ describe('Google Drive sync end-to-end', () => {
     await B.vault.unlock(PASSWORD);
     const status = await B.sync.syncNow();
     expect(status.lastError).toBeNull();
-    expect(B.settings.get().themeId).toBe('neon-sunset');
+    expect(B.settings.get().themeId).toBe('solarized-dark');
     expect(B.settings.get().showBookmarksBar).toBe(false);
     // Local-only settings never travel in the bundle.
     const merged = decodeBundle([...google.files.values()].find((f) => f.name === deviceBundleName(B.sync.status().deviceId))!.content);

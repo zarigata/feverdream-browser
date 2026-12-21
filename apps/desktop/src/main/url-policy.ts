@@ -58,7 +58,9 @@ export function securityForUrl(url: string): 'secure' | 'insecure' | 'internal' 
     const u = new URL(url);
     if (u.protocol === 'https:' || u.protocol === 'wss:') return 'secure';
     if (u.protocol === 'http:' || u.protocol === 'ws:') return 'insecure';
-    if (u.protocol === 'about:' || u.protocol === 'blob:' || u.protocol === 'data:') return 'secure';
+    // data: documents are scriptable and blob: is opaque-origin — neither
+    // earns a "secure" lock. about:blank is inert.
+    if (u.protocol === 'about:') return 'secure';
     return 'unknown';
   } catch {
     return 'unknown';

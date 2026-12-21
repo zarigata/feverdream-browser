@@ -640,19 +640,23 @@ export class WindowManager implements WindowManagerContract {
       const target = focused && !focused.private ? focused : normalWindows[normalWindows.length - 1];
       if (!target) return;
       const rows = this.tabManager.captureState(target.id);
-      this.ctx.db.run("DELETE FROM tab_sessions WHERE window_id = 'last'");
-      rows.forEach((r, i) => {
-        this.ctx.db.run(
-          'INSERT INTO tab_sessions (window_id, position, url, title, favicon, pinned, muted, group_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-          'last',
-          i,
-          r.url,
-          r.title,
-          r.favicon,
-          r.pinned ? 1 : 0,
-          r.muted ? 1 : 0,
-          r.groupId,
-        );
+      // Atomic: a crash between DELETE and INSERT would otherwise lose the
+      // whole restorable session.
+      this.ctx.db.tx(() => {
+        this.ctx.db.run("DELETE FROM tab_sessions WHERE window_id = 'last'");
+        rows.forEach((r, i) => {
+          this.ctx.db.run(
+            'INSERT INTO tab_sessions (window_id, position, url, title, favicon, pinned, muted, group_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+            'last',
+            i,
+            r.url,
+            r.title,
+            r.favicon,
+            r.pinned ? 1 : 0,
+            r.muted ? 1 : 0,
+            r.groupId,
+          );
+        });
       });
     } catch (err) {
       log.warn('saveSession failed', (err as Error).message);

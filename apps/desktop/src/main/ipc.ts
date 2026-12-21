@@ -97,8 +97,22 @@ export function registerIpcHandlers(deps: IpcDeps): void {
     await shell.openExternal(target);
   });
 
-  handle(IPC.appOpenPath, async (_e, p: string) => shell.openPath(ensureString(p, 'path')));
+  // Only open paths the app itself owns: an installed mod's directory or a
+  // download's save path. The renderer must not open arbitrary filesystem
+  // paths (e.g. ~/.ssh) via a compromised or buggy mod UI.
+  const assertOwnedPath = (p: string): void => {
+    const target = path.resolve(ensureString(p, 'path'));
+    const owned = new Set<string>();
+    for (const m of ctx.mods.list()) if (m.dir) owned.add(path.resolve(m.dir));
+    for (const d of ctx.downloads.list()) if (d.savePath) owned.add(path.resolve(d.savePath));
+    if (!owned.has(target)) throw new Error('blocked path');
+  };
+  handle(IPC.appOpenPath, async (_e, p: string) => {
+    assertOwnedPath(p);
+    return shell.openPath(ensureString(p, 'path'));
+  });
   handle(IPC.appShowItemInFolder, async (_e, p: string) => {
+    assertOwnedPath(p);
     shell.showItemInFolder(ensureString(p, 'path'));
   });
   handle(IPC.appQuit, () => deps.appQuit());
@@ -234,7 +248,11 @@ export function registerIpcHandlers(deps: IpcDeps): void {
   });
   handle(IPC.groupList, () => ok(ctx.groups.list()));
   handle(IPC.groupAssign, async (_e, tabId: string, groupId: string | null) => {
+    // Never attach a tab to a group that does not exist (dangling groupId
+    // from a stale renderer or a group deleted mid-flight).
+    if (groupId !== null && !ctx.groups.get(groupId)) return ok(null);
     await ctx.tabs.setGroup(tabId, groupId);
+    return ok(null);
   });
 
   /* ------------------------------ address ------------------------------- */
@@ -608,7 +626,12 @@ export function registerIpcHandlers(deps: IpcDeps): void {
 export function normalizeOrigin(input: string): string {
   if (!input) return '';
   try {
-    return new URL(input).origin;
+    const origin = new URL(input).origin;
+    // Opaque origins (javascript:, data:, file:) serialize as the literal
+    // string "null" — returning it would merge every opaque origin into one
+    // permissions bucket. Keep the raw input so keys stay distinct.
+    if (origin === 'null') return input;
+    return origin;
   } catch {
     if (/^[a-z0-9.-]+(:\d+)?$/i.test(input)) return `${input}`;
     return input;
@@ -625,7 +648,9 @@ export function broadcastHistoryChanged(ctx: AppContext): void {
 
 export function buildSuggestionsFor(ctx: AppContext, query: string): AddressSuggestion[] {
   const history = ctx.history.recent({ limit: 120 }).map((h) => ({ url: h.url, title: h.title, favicon: h.favicon }));
-  const bookmarks = ctx.bookmarks.list().map((b) => ({ url: b.url, title: b.title, favicon: b.favicon }));
+  // Cap the fuzzy-scored set: at 5k bookmarks the full list costs ~5.8ms
+  // per keystroke; the top-500 by sort_order keeps suggestions responsive.
+  const bookmarks = ctx.bookmarks.list().slice(0, 500).map((b) => ({ url: b.url, title: b.title, favicon: b.favicon }));
   const openTabs = ctx.tabs.list().map((t) => ({ id: t.id, url: t.url, title: t.title }));
   const shortcuts = ctx.shortcuts.list().map((s) => ({ title: s.title, url: s.url }));
   return buildSuggestions(query, { history, bookmarks, openTabs, shortcuts }, ctx.settings.get());

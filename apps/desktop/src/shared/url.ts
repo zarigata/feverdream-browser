@@ -3,10 +3,36 @@ import type { Settings } from './types';
 import { DEFAULT_SEARCH_ENGINES } from './defaults';
 
 const SCHEME_RE = /^[a-zA-Z][a-zA-Z0-9+.-]*:/;
-const IPV4_RE = /^(\d{1,3}\.){3}\d{1,3}(:\d+)?(\/.*)?$/;
+const PORT_RE = '(?:\d{1,5})?';
+const IPV4_RE = /^(?:\d{1,3}\.){3}\d{1,3}(:\d+)?(\/.*)?$/;
 const LOCALHOST_RE = /^localhost(:\d+)?(\/.*)?$/i;
 const HOSTLIKE_RE = /^[a-zA-Z0-9]([a-zA-Z0-9-]*[a-zA-Z0-9])?(\.[a-zA-Z0-9]([a-zA-Z0-9-]*[a-zA-Z0-9])?)+\.[a-zA-Z]{2,}(:\d+)?(\/.*)?$/;
-const SINGLE_WORD_DOMAIN_RE = /^[a-zA-Z0-9-]{2,}\.[a-zA-Z]{2,}(:\d+)?(\/.*)?$/;
+const SINGLE_WORD_DOMAIN_RE = /^[a-zA-Z0-9][a-zA-Z0-9-]*\.[a-zA-Z]{2,}(:\d+)?(\/.*)?$/;
+
+const VALID_PORT = /^:\d{1,5}(?:[/?#]|$)/;
+const MAX_PORT = 65535;
+
+function validPort(value: string): boolean {
+  const idx = value.indexOf(':');
+  if (idx < 0) return true;
+  if (hasScheme(value)) return true; // scheme, not a port — handled elsewhere
+  const raw = value.slice(idx + 1).split(/[/?#]/)[0];
+  if (!/^\d+$/.test(raw)) return false; // decimal only: Number('0x50') === 80
+  const port = Number(raw);
+  return port >= 1 && port <= MAX_PORT;
+}
+
+function validIPv4(value: string): boolean {
+  const host = value.split(/[:/]/)[0];
+  const parts = host.split('.');
+  return parts.length === 4 && parts.every((p) => /^\d{1,3}$/.test(p) && Number(p) <= 255);
+}
+
+// Bare second-level TLDs (co.uk, com.br) are search terms, not hosts.
+const BARE_TLD = new Set(['co.uk', 'com.br', 'com.au', 'co.jp', 'com.mx', 'co.in', 'org.uk', 'net.au', 'com.ar', 'com.tr']);
+function isBareTld(value: string): boolean {
+  return BARE_TLD.has(value.split(/[:/]/)[0].toLowerCase());
+}
 const INTERNAL_RE = /^feverdream:\/\/([a-z]+)([/?#].*)?$/i;
 
 export const INTERNAL_PAGES = new Set([
@@ -28,12 +54,12 @@ export const INTERNAL_PAGES = new Set([
 
 export function searchUrlFor(query: string, settings?: Pick<Settings, 'searchEngineId' | 'customSearchUrl'>): string {
   const q = encodeURIComponent(query);
-  if (settings?.searchEngineId === 'custom' && settings.customSearchUrl) {
+  if (settings?.searchEngineId === 'custom' && /^https?:\/\/[^\s]+$/i.test(settings.customSearchUrl)) {
     const template = settings.customSearchUrl;
     // The Settings UI documents `%s` as the query placeholder; `{query}` is
     // kept for older saved values. Without a placeholder, append the query.
-    if (template.includes('%s')) return template.replace('%s', q);
-    if (template.includes('{query}')) return template.replace('{query}', q);
+    if (template.includes('%s')) return template.replaceAll('%s', q);
+    if (template.includes('{query}')) return template.replaceAll('{query}', q);
     return template + q;
   }
   const engine =
@@ -48,17 +74,63 @@ export function searchUrlFor(query: string, settings?: Pick<Settings, 'searchEng
 // Digits after the colon mean it is a port, so defer to the host branch.
 function hasScheme(value: string): boolean {
   if (!SCHEME_RE.test(value)) return false;
+  // A dotted prefix (example.com:abc) is host:port-ish, not a scheme.
+  if (value.slice(0, value.indexOf(':')).includes('.')) return false;
   const rest = value.slice(value.indexOf(':') + 1);
   return !/^\d+(?:[/?#]|$)/.test(rest);
+}
+
+// Validate the authority of an explicit-scheme URL (http://localhost:abc,
+// http://256.1.1.1/, feverdream://x:99999/): port bounds and IPv4 octets are
+// only checked in the host branches of looksLikeUrl, so scheme inputs need
+// their own guard or invalid URLs reach Chromium verbatim.
+function validAuthority(value: string): boolean {
+  const m = value.match(/^[a-z][a-z0-9+.-]*:\/\/([^/?#]+)/i);
+  if (!m) return true; // opaque scheme (mailto:, magnet:) — no authority
+  const authority = m[1].replace(/^[^@]*@/, ''); // strip userinfo
+  const portOk = (host: string): boolean => {
+    const idx = host.indexOf(':');
+    if (idx < 0) return true;
+    const raw = host.slice(idx + 1).split(/[/?#]/)[0];
+    // Decimal digits only: Number('0x50') === 80 and Number('') === 0
+    // would otherwise smuggle invalid ports past the bounds check.
+    if (!/^\d+$/.test(raw)) return false;
+    const port = Number(raw);
+    return port >= 1 && port <= MAX_PORT;
+  };
+  if (authority.startsWith('[')) {
+    const end = authority.indexOf(']');
+    if (end < 0) return false;
+    const rest = authority.slice(end + 1);
+    return !rest || (rest.startsWith(':') && portOk('[' + rest));
+  }
+  return portOk(authority) && (!IPV4_RE.test(authority) || validIPv4(authority));
 }
 
 export function looksLikeUrl(input: string): boolean {
   const value = input.trim();
   if (!value) return false;
-  if (hasScheme(value)) return !/\s/.test(value);
+  if (hasScheme(value)) {
+    // Single-label prefix with a non-numeric remainder (localhost:abc,
+    // intranet:abc) is a host:port typo, not a scheme — it would otherwise
+    // navigate verbatim and hit Chromium's unknown-scheme error.
+    const rest = value.slice(value.indexOf(':') + 1);
+    if (!/^\d+(?:[/?#]|$)/.test(rest) && !/^(https?|file|about|data|view-source|feverdream|mailto|tel|sms|magnet|webcal|irc|ircs|spotify|steam|discord|slack):/i.test(value)) {
+      return false;
+    }
+    // http(s)://localhost:abc — a non-numeric port in the authority is
+    // still a typo, not a valid URL.
+    if (/^https?:\/\//i.test(value)) {
+      // validAuthority handles bracketed IPv6 (unclosed brackets, bad
+      // ports after ']') as well as host:port; skip nothing.
+      if (!validAuthority(value)) return false;
+    }
+    return !/\s/.test(value);
+  }
   if (/\s/.test(value)) return false;
-  if (IPV4_RE.test(value) || LOCALHOST_RE.test(value)) return true;
-  if (HOSTLIKE_RE.test(value) || SINGLE_WORD_DOMAIN_RE.test(value)) return true;
+  if (IPV4_RE.test(value)) return validIPv4(value) && validPort(value);
+  if (LOCALHOST_RE.test(value)) return validPort(value);
+  if (HOSTLIKE_RE.test(value) || SINGLE_WORD_DOMAIN_RE.test(value)) return validPort(value) && !isBareTld(value);
   return false;
 }
 
@@ -132,13 +204,19 @@ export function resolveAddress(
 
   if (/^feverdream:/i.test(value)) {
     const normalized = value.startsWith('feverdream://') ? value : value.replace(/^feverdream:/i, 'feverdream://');
-    const page = normalized.replace(/^feverdream:\/\//i, '').split(/[/?#]/)[0].toLowerCase() || 'newtab';
-    // Unknown feverdream:// pages stay internal so the renderer can show its
-    // "Unknown FeverDream page" screen instead of silently searching the web.
+    // Invalid authorities (feverdream://x:99999/, feverdream://x:abc) are search text.
+    if (!validAuthority(normalized) || /\s/.test(value)) return { url: searchUrlFor(value, settings), isSearch: true };
     return { url: normalized, isSearch: false };
   }
   if (/^(about|chrome|brave):/i.test(value)) return { url: value, isSearch: false };
-  if (hasScheme(value) && !/\s/.test(value)) return { url: value, isSearch: false };
+  if (hasScheme(value) && !/\s/.test(value) && looksLikeUrl(value) && validAuthority(value)) {
+    // Dangerous schemes never navigate: search them instead. The main
+    // process blocks them again (url-policy), defense in depth. `data:` is
+    // allowed for web-app assets (img/font) but typing one in the omnibox
+    // would open a scriptable document, so search it instead.
+    if (/^(javascript|vbscript|file|data):/i.test(value)) return { url: searchUrlFor(value, settings), isSearch: true };
+    return { url: value, isSearch: false };
+  }
   if (looksLikeUrl(value)) {
     if (LOCALHOST_RE.test(value) || IPV4_RE.test(value)) return { url: `http://${value}`, isSearch: false };
     return { url: `https://${value}`, isSearch: false };
@@ -151,13 +229,14 @@ export function normalizeNavUrl(url: string): string {
   if (!trimmed) return 'feverdream://newtab';
   if (/^feverdream:/i.test(trimmed)) {
     const page = trimmed.replace(/^feverdream:(\/\/)?/i, '').replace(/^\/+/, '').split(/[/?#]/)[0].toLowerCase() || 'newtab';
-    const rest = trimmed.replace(/^feverdream:(\/\/)?[a-z]+/i, '');
+    const rest = trimmed.replace(/^feverdream:(\/\/)?[a-z]*/i, '');
     // Preserve path, query and fragment: settings deep links such as
     // feverdream://settings#shields rely on the hash surviving navigation.
     const tail = rest.startsWith('/') || rest.startsWith('?') || rest.startsWith('#') ? rest : '';
     return `feverdream://${page}${tail}`;
   }
-  if (hasScheme(trimmed)) return trimmed;
+  // Delegate scheme handling to resolveAddress so host:port typos
+  // (localhost:abc) and dangerous schemes never reach Chromium verbatim.
   return resolveAddress(trimmed).url;
 }
 
@@ -189,8 +268,12 @@ export function formatAddressForDisplay(url: string): string {
 }
 
 export function domainOf(url: string): string {
-  const host = hostnameOf(url);
+  const host = hostnameOf(url).replace(/\.$/, ''); // trailing dot = FQDN root, same host
   if (!host) return '';
+  // IPs, localhost and single-label hosts are their own domain — the
+  // eTLD+1 heuristic would collapse 127.0.0.1 -> "0.1" and cross-match
+  // unrelated addresses in vault autofill.
+  if (/^(\d{1,3}\.){3}\d{1,3}$/.test(host) || host === 'localhost' || !host.includes('.')) return host;
   // eTLD+1 heuristic (good enough for vault matching/autofill)
   const parts = host.split('.');
   if (parts.length <= 2) return host;

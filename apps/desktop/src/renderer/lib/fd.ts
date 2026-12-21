@@ -187,7 +187,7 @@ export function useThemeSync(): void {
 export function hexToRgba(hex: string, alpha: number): string {
   let h = hex.replace('#', '');
   if (h.length === 3) h = h.split('').map((c) => c + c).join('');
-  if (h.length !== 6) return `rgba(255,93,143,${alpha})`;
+  if (h.length !== 6 || !/^[0-9a-fA-F]{6}$/.test(h) || !Number.isFinite(alpha)) return `rgba(255,93,143,${Number.isFinite(alpha) ? alpha : 0.14})`;
   const r = parseInt(h.slice(0, 2), 16);
   const g = parseInt(h.slice(2, 4), 16);
   const b = parseInt(h.slice(4, 6), 16);

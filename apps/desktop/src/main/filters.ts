@@ -9,6 +9,31 @@ import type { FilterList } from '../shared/types';
 
 export const LIST_FETCH_TIMEOUT_MS = 15000;
 
+export function isPublicHttpsUrl(value: string): boolean {
+  let parsed: URL;
+  try {
+    parsed = new URL(value.trim());
+  } catch {
+    return false;
+  }
+  if (parsed.protocol !== 'https:') return false;
+  const host = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, '');
+  return !(
+    host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.local') ||
+    host === '::1' || host.startsWith('::ffff:') ||
+    /^(127\.|10\.|172\.(1[6-9]|2\d|3[01])\.|192\.168\.|169\.254\.|0\.|100\.(6[4-9]|[7-9]\d|12[0-7])\.)/.test(host) ||
+    /^(fe80|fc00|fd00|ff)/.test(host) || host.includes(':')
+  );
+}
+/** Reject filter-list / resources payloads beyond this (real lists are ≤ a few MB). */
+export const MAX_LIST_BYTES = 25 * 1024 * 1024;
+
+/** True when a response declares a body larger than MAX_LIST_BYTES. */
+export function declaresOversize(headers: { get(name: string): string | null } | undefined): boolean {
+  const len = Number(headers?.get('content-length'));
+  return Number.isFinite(len) && len > MAX_LIST_BYTES;
+}
+
 export function sha256Hex(data: string | Uint8Array): string {
   return crypto.createHash('sha256').update(data).digest('hex');
 }
@@ -48,7 +73,7 @@ export function readCachedList(cacheDir: string, id: string): string | null {
 export function writeCachedList(cacheDir: string, id: string, text: string): void {
   const file = listCachePath(cacheDir, id);
   fs.mkdirSync(path.dirname(file), { recursive: true });
-  const tmp = `${file}.tmp-${process.pid}-${Date.now()}`;
+  const tmp = `${file}.tmp-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2)}`;
   fs.writeFileSync(tmp, text, 'utf8');
   fs.renameSync(tmp, file);
 }
@@ -94,7 +119,9 @@ export function normalizeFilterLists(saved: unknown): FilterList[] {
   }
   for (const [id, s] of savedById) {
     if (seen.has(id)) continue;
-    if (typeof s.url !== 'string' || !s.url) continue;
+    // Saved lists are untrusted: only https on a public host, never loopback,
+    // RFC1918, link-local/metadata or .local hosts (SSRF via sync payload).
+    if (typeof s.url !== 'string' || !isPublicHttpsUrl(s.url)) continue;
     result.push({
       id,
       name: typeof s.name === 'string' && s.name ? s.name : id,
@@ -128,7 +155,7 @@ export function persistFilterLists(cacheDir: string, lists: FilterList[]): void 
   try {
     fs.mkdirSync(cacheDir, { recursive: true });
     const file = path.join(cacheDir, 'filters.json');
-    const tmp = `${file}.tmp-${process.pid}`;
+    const tmp = `${file}.tmp-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2)}`;
     fs.writeFileSync(tmp, JSON.stringify(lists, null, 2), 'utf8');
     fs.renameSync(tmp, file);
   } catch {

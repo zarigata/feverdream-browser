@@ -19,11 +19,24 @@ export class StateFile<T extends object> {
   load(): T {
     if (this.loaded) return this.value;
     this.loaded = true;
+    // Reap orphaned tmp files from writes interrupted by a crash (persist
+    // writes to a unique tmp then renames; an orphan means rename never ran).
+    try {
+      const prefix = `${path.basename(this.filePath)}.tmp-`;
+      for (const entry of fs.readdirSync(path.dirname(this.filePath))) {
+        if (entry.startsWith(prefix)) {
+          try { fs.rmSync(path.join(path.dirname(this.filePath), entry), { force: true }); } catch { /* ignore */ }
+        }
+      }
+    } catch { /* directory may not exist yet */ }
     try {
       if (fs.existsSync(this.filePath)) {
         const raw = JSON.parse(fs.readFileSync(this.filePath, 'utf8')) as unknown;
+        // Non-object saves (array/scalar from a corrupt or hostile write) must
+        // never spread into state — keep defaults instead.
+        if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return this.value;
         const migrated = this.migrate ? this.migrate(raw) : (raw as Partial<T>);
-        if (migrated && typeof migrated === 'object') {
+        if (migrated && typeof migrated === 'object' && !Array.isArray(migrated)) {
           this.value = { ...this.defaults, ...migrated };
         }
       }
@@ -56,7 +69,7 @@ export class StateFile<T extends object> {
   private persist(): void {
     try {
       fs.mkdirSync(path.dirname(this.filePath), { recursive: true });
-      const tmp = `${this.filePath}.tmp-${process.pid}`;
+      const tmp = `${this.filePath}.tmp-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2)}`;
       fs.writeFileSync(tmp, JSON.stringify(this.value, null, 2), 'utf8');
       fs.renameSync(tmp, this.filePath);
     } catch (err) {

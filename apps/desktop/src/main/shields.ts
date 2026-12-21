@@ -20,6 +20,8 @@ import { domainOf, hostnameOf, urlOrigin } from '../shared/url';
 import type { AppContext, ShieldsServiceContract } from './contracts';
 import {
   LIST_FETCH_TIMEOUT_MS,
+  MAX_LIST_BYTES,
+  declaresOversize,
   computeEngineKey,
   countRules,
   loadFilterLists,
@@ -296,8 +298,9 @@ export class ShieldsService implements ShieldsServiceContract {
     try {
       const res = await this.fetchFn(url, { signal: AbortSignal.timeout(LIST_FETCH_TIMEOUT_MS) });
       if (!res || (typeof res.ok === 'boolean' && !res.ok)) return null;
+      if (declaresOversize(res.headers)) return null;
       const text = await res.text();
-      if (typeof text !== 'string' || !text.trim()) return null;
+      if (typeof text !== 'string' || !text.trim() || text.length > MAX_LIST_BYTES) return null;
       writeCachedList(this.cacheDir, id, text);
       return text;
     } catch (err) {
@@ -329,9 +332,9 @@ export class ShieldsService implements ShieldsServiceContract {
       if (!text) {
         try {
           const res = await this.fetchFn(RESOURCES_URL, { signal: AbortSignal.timeout(LIST_FETCH_TIMEOUT_MS) });
-          if (res && (typeof res.ok !== 'boolean' || res.ok)) {
+          if (res && (typeof res.ok !== 'boolean' || res.ok) && !declaresOversize(res.headers)) {
             const fetched = await res.text();
-            if (typeof fetched === 'string' && fetched.trim()) {
+            if (typeof fetched === 'string' && fetched.trim() && fetched.length <= MAX_LIST_BYTES) {
               // Only cache payloads that look like the uBO resources distribution.
               const parsed = JSON.parse(fetched) as { scriptlets?: unknown; redirects?: unknown };
               if (Array.isArray(parsed?.scriptlets) || Array.isArray(parsed?.redirects)) {

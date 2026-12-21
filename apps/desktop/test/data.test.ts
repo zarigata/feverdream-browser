@@ -42,6 +42,37 @@ afterEach(() => {
   }
 });
 
+describe('BookmarksRepo URL key normalization', () => {
+  it('dedupes case/port variants and survives restart', () => {
+    const { ctx } = makeCtx(tmp);
+    const repo = new BookmarksRepo(ctx);
+    repo.add({ url: 'https://example.com/', title: 'Ex' });
+    repo.add({ url: 'HTTPS://EXAMPLE.COM/', title: 'Caps' });
+    repo.add({ url: 'https://example.com:443/', title: 'Port' });
+    expect(repo.list()).toHaveLength(1);
+    expect(repo.findByUrl('https://example.com')).toBeTruthy();
+    // out-of-order: update via canonical lookup, then re-find by raw
+    const id = repo.list()[0].id;
+    repo.update(id, { title: 'Updated' });
+    expect(repo.findByUrl('HTTPS://EXAMPLE.COM/')?.title).toBe('Updated');
+  });
+});
+
+describe('HistoryRepo URL key normalization', () => {
+  it('dedupes scheme/host case variants into one row', () => {
+    const { ctx } = makeCtx(tmp);
+    const repo = new HistoryRepo(ctx);
+    repo.add({ url: 'https://example.com/', title: 'Example' });
+    repo.add({ url: 'HTTPS://EXAMPLE.COM/', title: 'Example' });
+    repo.add({ url: 'https://EXAMPLE.com/Path?Q=1', title: 'Path' });
+    expect(repo.recent().length).toBe(2);
+    repo.updateTitle('HTTPS://example.com/', 'Updated');
+    expect(repo.recent().find((r) => r.url === 'https://example.com/')?.title).toBe('Updated');
+    repo.add({ url: 'https://example.com:443/', title: 'Default port' });
+    expect(repo.recent().length).toBe(2);
+  });
+});
+
 describe('Db corruption recovery', () => {
   it('quarantines garbage and truncated database files and starts a usable fresh DB', () => {
     // Garbage bytes: no SQLite header.
@@ -91,7 +122,7 @@ describe('BookmarksRepo', () => {
 
     const a = repo.add({ url: 'https://a.example', title: 'A', folder: 'News' });
     const b = repo.add({ url: 'https://b.example', title: 'B', favicon: 'data:image/png;base64,xx' });
-    expect(repo.list().map((x) => x.url)).toEqual(['https://a.example', 'https://b.example']);
+    expect(repo.list().map((x) => x.url)).toEqual(['https://a.example/', 'https://b.example/']);
     expect(a.order).toBe(0);
     expect(b.order).toBe(1);
     expect(changed).toHaveBeenCalledTimes(2);
@@ -132,7 +163,7 @@ describe('BookmarksRepo', () => {
     expect(exported!.startsWith(path.join(tmp, 'dl'))).toBe(true);
     const html = fs.readFileSync(exported!, 'utf8');
     expect(html).toContain('NETSCAPE-Bookmark-file-1');
-    expect(html).toContain('HREF="https://one.example"');
+    expect(html).toContain('HREF="https://one.example/"');
     expect(html).toContain('One &amp; &lt;Two&gt;');
 
     // Explicit destination.
@@ -152,7 +183,7 @@ describe('BookmarksRepo', () => {
       expect(summary.bookmarks).toBe(2);
       expect(summary.skipped).toBe(1);
       expect(summary.errors).toEqual([]);
-      expect(repo2.list().map((b) => b.url).sort()).toEqual(['https://one.example', 'https://three.example']);
+      expect(repo2.list().map((b) => b.url).sort()).toEqual(['https://one.example/', 'https://three.example/']);
 
       // Importing the same file again skips already-present urls.
       const again = await repo2.importFromHtml(manual);
@@ -169,9 +200,9 @@ describe('BookmarksRepo', () => {
       expect(partial.bookmarks).toBe(2);
       expect(repo2.list().map((b) => b.url).sort()).toEqual([
         'https://next.example/',
-        'https://one.example',
+        'https://one.example/',
         'https://open.example/',
-        'https://three.example',
+        'https://three.example/',
       ]);
       expect(repo2.list().find((b) => b.url === 'https://next.example/')?.title).toBe('Next');
     } finally {
@@ -195,7 +226,7 @@ describe('BookmarksRepo', () => {
     const list = repo.list();
     expect(list).toHaveLength(2);
     expect(list.find((b) => b.id === first.id)?.title).toBe('Keep v2');
-    expect(list.find((b) => b.id === 'remote-1')?.url).toBe('https://remote.example');
+    expect(list.find((b) => b.id === 'remote-1')?.url).toBe('https://remote.example/');
     expect(list.find((b) => b.url === 'https://drop.example')).toBeUndefined();
 
     repo.replaceAll([]);
@@ -278,11 +309,11 @@ describe('HistoryRepo', () => {
     expect(gh).toHaveLength(1);
     expect(gh[0].url).toBe('https://github.com/foo');
     const byTitle = repo.search('news');
-    expect(byTitle.map((r) => r.url)).toEqual(['https://news.example']);
+    expect(byTitle.map((r) => r.url)).toEqual(['https://news.example/']); // canonical key form
     // LIKE wildcards in query are escaped.
     const pct = repo.search('100%');
     expect(pct).toHaveLength(1);
-    expect(pct[0].url).toBe('https://search.example');
+    expect(pct[0].url).toBe('https://search.example/'); // canonical key form
 
     // Non-finite limits must not reach SQLite (datatype mismatch); fall back to defaults.
     expect(repo.search('foo', Number.NaN)).toHaveLength(1);

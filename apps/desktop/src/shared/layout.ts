@@ -25,18 +25,20 @@ export function computeLayoutMetrics(
   settings: Pick<Settings, 'density' | 'showBookmarksBar' | 'sidebarVisible' | 'tabLayout'>,
   opts: { findBarOpen?: boolean } = {},
 ): LayoutMetrics {
+  // Must match --fd-tabstrip-h in base.css ([data-density] blocks): the
+  // renderer draws the strip at that height inside this native view.
   const compact = settings.density === 'compact' || settings.tabLayout === 'compact';
-  const tabStripHeight = compact ? 34 : 40;
-  const toolbarHeight = compact ? 40 : 46;
-  const bookmarksBarHeight = settings.showBookmarksBar ? (compact ? 24 : 28) : 0;
-  const findBarHeight = opts.findBarOpen ? 42 : 0;
+  const tabStripHeight = compact ? 36 : settings.density === 'spacious' ? 44 : 40;
+  const toolbarHeight = compact ? 44 : settings.density === 'spacious' ? 52 : 48;
+  const bookmarksBarHeight = settings.showBookmarksBar ? (compact ? 28 : settings.density === 'spacious' ? 36 : 32) : 0;
+  const findBarHeight = opts.findBarOpen ? 44 : 0;
   return {
     tabStripHeight,
     toolbarHeight,
     bookmarksBarHeight,
     chromeHeight: tabStripHeight + toolbarHeight + bookmarksBarHeight + findBarHeight,
     railWidth: settings.sidebarVisible ? RAIL_WIDTH : 0,
-    findBarHeight: 42,
+    findBarHeight: 44,
     findBarWidth: 460,
   };
 }
@@ -69,7 +71,7 @@ export function computeWindowRects(
 
   let sidebarApp: Rect | null = null;
   let contentWidth = windowWidth - left;
-  if (opts.sidebarAppOpen && left > 0) {
+  if (opts.sidebarAppOpen && left > 0 && windowWidth - left > 280) {
     const w = Math.min(opts.sidebarAppWidth ?? 380, Math.max(280, Math.floor(windowWidth * 0.4)));
     sidebarApp = { x: windowWidth - w, y: belowY, width: w, height: belowH };
     contentWidth = Math.max(0, windowWidth - left - w);

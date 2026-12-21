@@ -2,8 +2,7 @@ import { useState } from 'react';
 import { ChevronDown, ChevronRight, Pencil, Trash2, Check, X } from 'lucide-react';
 import type { TabGroup, TabState } from '@shared/types';
 import { fd } from '../lib/fd';
-
-const GROUP_COLORS = ['#ff5d8f', '#c2410c', '#39d98a', '#d9a441', '#4cc38a', '#ef5b60'];
+import { GROUP_COLORS } from '../lib/groups';
 
 export function GroupBar({ groups, tabs }: { groups: TabGroup[]; tabs: TabState[] }) {
   const [editing, setEditing] = useState<string | null>(null);
@@ -53,7 +52,7 @@ export function GroupBar({ groups, tabs }: { groups: TabGroup[]; tabs: TabState[
             </button>
             <button
               className="icon-btn"
-              style={{ width: 22, height: 22 }}
+              style={{ width: 24, height: 24 }}
               title="Rename group"
               aria-label="Rename group"
               onClick={() => {
@@ -65,7 +64,7 @@ export function GroupBar({ groups, tabs }: { groups: TabGroup[]; tabs: TabState[
             </button>
             <button
               className="icon-btn"
-              style={{ width: 22, height: 22 }}
+              style={{ width: 24, height: 24 }}
               title="Change color"
               aria-label="Change group color"
               onClick={() => {
@@ -75,13 +74,13 @@ export function GroupBar({ groups, tabs }: { groups: TabGroup[]; tabs: TabState[
             >
               <span style={{ width: 10, height: 10, borderRadius: '50%', background: g.color, display: 'inline-block' }} />
             </button>
-            <button className="icon-btn" style={{ width: 22, height: 22 }} title="Remove group" aria-label="Remove group" onClick={() => void fd.groups.remove(g.id)}>
+            <button className="icon-btn" style={{ width: 24, height: 24 }} title="Remove group" aria-label="Remove group" onClick={() => void fd.groups.remove(g.id)}>
               <Trash2 size={16} strokeWidth={1.5} />
             </button>
           </div>
         );
       })}
-      <span className="faint" style={{ fontSize: 11, marginLeft: 4 }}>
+      <span className="faint" style={{ fontSize: 12, marginLeft: 4 }}>
         Click a group to collapse it. Assign tabs from the tab menu.
       </span>
     </div>

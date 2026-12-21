@@ -64,8 +64,9 @@ export function configureSessionHardening(ctx: AppContext, ses: Session, kind: '
       const decision = ctx.permissions.check(origin, permission);
       if (decision === 'allow') return true;
       if (decision === 'deny') return false;
-      // Non-askable permissions default to allow (e.g. fullscreen handled elsewhere).
-      return !ASKABLE.has(permission);
+      // Only explicitly known trivial permissions default to allow; unknown
+      // types deny (mirrors the request handler).
+      return ['fullscreen', 'clipboard-read'].includes(permission);
     } catch {
       return false;
     }
@@ -102,12 +103,17 @@ async function handlePermissionRequest(
     if (url.startsWith('feverdream://')) return callback(false);
 
     if (!ASKABLE.has(permission)) {
-      // Unknown permission types are denied unless trivially safe.
-      return callback(['fullscreen', 'clipboard-read', 'unknown'].includes(permission));
+      // Only explicitly known trivial permissions pass; unknown types deny.
+      return callback(['fullscreen', 'clipboard-read'].includes(permission));
     }
+
+    const decision = ctx.permissions.check(origin, permission);
+    if (decision === 'allow') return callback(true);
+    if (decision === 'deny') return callback(false);
 
     if (!ctx.settings.get().askBeforePermissions) {
       // User opted out of prompts: allow camera/mic/notifications on https.
+      // Stored decisions above always win over this fallback.
       const allow = permission === 'media' || permission === 'camera' || permission === 'microphone' || permission === 'notifications';
       const nameMap: Record<string, string> = { media: 'media', camera: 'camera', microphone: 'microphone' };
       for (const [k, v] of Object.entries(nameMap)) {
@@ -115,10 +121,6 @@ async function handlePermissionRequest(
       }
       return callback(allow);
     }
-
-    const decision = ctx.permissions.check(origin, permission);
-    if (decision === 'allow') return callback(true);
-    if (decision === 'deny') return callback(false);
 
     const tabId = (() => {
       try {
@@ -154,18 +156,26 @@ export function wirePermissionPrompts(ctx: AppContext): void {
   });
 }
 
+let lastFallbackStamp = 0;
+
 /** Default download path with collision avoidance. */
 export function uniqueDownloadPath(dir: string, filename: string): string {
-  const safeName = filename.replace(/[/\\]/g, '_').trim() || 'download';
+  // Strip NULs and leading dots so '.'/'..'/dotfiles can't alias parent dirs.
+  const safeName = filename.replace(/[/\\]/g, '_').replace(/\0/g, '').trim().replace(/^\.+/, '') || 'download';
   let candidate = path.join(dir, safeName);
   if (!fs.existsSync(candidate)) return candidate;
   const ext = path.extname(safeName);
   const base = safeName.slice(0, safeName.length - ext.length);
-  for (let i = 1; i < 1000; i++) {
+  for (let i = 1; i <= 1000; i++) {
     candidate = path.join(dir, `${base} (${i})${ext}`);
     if (!fs.existsSync(candidate)) return candidate;
   }
-  return path.join(dir, `${base}-${Date.now()}${ext}`);
+  // Monotonic fallback: Date.now() alone can repeat within one millisecond.
+  const stamp = Math.max(Date.now(), lastFallbackStamp + 1);
+  lastFallbackStamp = stamp;
+  const fallback = path.join(dir, `${base}-${stamp}${ext}`);
+  if (!fs.existsSync(fallback)) return fallback;
+  return path.join(dir, `${base}-${stamp}-1${ext}`);
 }
 
 export function ensureDir(dir: string): string {

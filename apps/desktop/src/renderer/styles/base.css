@@ -377,7 +377,7 @@ a:hover {
   background: var(--fd-bg-elev2);
   border: 1px solid var(--fd-border);
   color: var(--fd-text);
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 500;
   white-space: nowrap;
   transition: background-color var(--fd-t-hover) var(--fd-ease), border-color var(--fd-t-hover) var(--fd-ease),
@@ -538,7 +538,7 @@ textarea.input {
   border: 1px solid var(--fd-border-strong);
   background: var(--fd-bg-elev2);
   font-family: var(--fd-mono);
-  font-size: 11px;
+  font-size: 12px;
   color: var(--fd-text-dim);
 }
 
@@ -548,7 +548,7 @@ textarea.input {
   gap: 4px;
   padding: 2px 8px;
   border-radius: 6px;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 500;
   background: var(--fd-bg-elev2);
   color: var(--fd-text-dim);
@@ -660,8 +660,8 @@ textarea.input {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 0 6px;
-  height: 20px;
+  padding: 0 8px;
+  height: 24px;
   border-radius: 6px;
   color: var(--fd-text);
   font-weight: 500;
@@ -745,7 +745,7 @@ textarea.input {
   align-items: center;
   gap: 8px;
   padding: 4px 12px;
-  font-size: 11.5px;
+  font-size: 12px;
   background: var(--fd-glass-bg);
   -webkit-backdrop-filter: blur(var(--fd-glass-blur)) saturate(140%);
   backdrop-filter: blur(var(--fd-glass-blur)) saturate(140%);
@@ -817,9 +817,9 @@ textarea.input {
   position: absolute;
   left: 0;
   right: 0;
-  top: 0;
-  height: 1px;
-  background: var(--fd-border-strong);
+  bottom: 0;
+  height: 2px;
+  background: var(--fd-accent);
 }
 .tab.dragover {
   box-shadow: inset 2px 0 0 var(--fd-accent);
@@ -1064,11 +1064,11 @@ textarea.input {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 12.5px;
+  font-size: 13px;
 }
 .suggestion-sub {
   color: var(--fd-text-faint);
-  font-size: 11px;
+  font-size: 12px;
   margin-left: 8px;
   white-space: nowrap;
   overflow: hidden;
@@ -1076,7 +1076,7 @@ textarea.input {
   max-width: 45%;
 }
 .suggestion-kind {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--fd-text-faint);
   flex: 0 0 auto;
 }
@@ -1146,7 +1146,7 @@ textarea.input {
   border-radius: 6px;
   padding: 0 8px;
   outline: none;
-  font-size: 12.5px;
+  font-size: 13px;
   user-select: text;
 }
 .findbar input:focus {
@@ -1354,7 +1354,7 @@ textarea.input {
   border-radius: 10px;
   padding: 10px 12px;
   box-shadow: var(--fd-shadow);
-  font-size: 12.5px;
+  font-size: 13px;
   animation: fd-pop var(--fd-t-pop) var(--fd-ease);
 }
 .toast.success {
@@ -1473,7 +1473,7 @@ textarea.input {
 table.list {
   width: 100%;
   border-collapse: collapse;
-  font-size: 12.5px;
+  font-size: 13px;
 }
 table.list th {
   text-align: left;
@@ -1583,7 +1583,7 @@ table.list th.num {
   white-space: nowrap;
 }
 .row-sub {
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--fd-text-faint);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1714,10 +1714,10 @@ table.list th.num {
 }
 .shortcut-del {
   position: absolute;
-  top: 4px;
-  right: 4px;
-  width: 20px;
-  height: 20px;
+  top: 2px;
+  right: 2px;
+  width: 24px;
+  height: 24px;
   border-radius: 6px;
   display: none;
   align-items: center;
@@ -1725,7 +1725,8 @@ table.list th.num {
   background: var(--fd-bg-elev2);
   color: var(--fd-text-dim);
 }
-.shortcut:hover .shortcut-del {
+.shortcut:hover .shortcut-del,
+.shortcut:focus-within .shortcut-del {
   display: inline-flex;
 }
 .newtab-footer {
@@ -1964,12 +1965,12 @@ table.list th.num {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 500;
   padding: 0 4px;
 }
 .theme-card-summary {
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--fd-text-faint);
   padding: 0 4px 4px;
 }
@@ -2065,7 +2066,7 @@ table.list th.num {
   padding: 4px;
 }
 .cmd-group {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--fd-text-faint);
   padding: 8px 8px 4px;
 }
@@ -2078,7 +2079,7 @@ table.list th.num {
   padding: 6px 8px;
   border-radius: var(--fd-radius-sm);
   text-align: left;
-  font-size: 12.5px;
+  font-size: 13px;
   color: var(--fd-text);
   transition: background-color var(--fd-t-hover) var(--fd-ease);
 }
@@ -2096,7 +2097,7 @@ table.list th.num {
 }
 .cmd-item-hint {
   margin-left: auto;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--fd-text-faint);
 }
 
@@ -2127,7 +2128,7 @@ table.list th.num {
 }
 .stat-sub {
   margin-top: 2px;
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--fd-text-faint);
 }
 .chart-wrap {
@@ -2138,7 +2139,7 @@ table.list th.num {
   display: flex;
   align-items: center;
   gap: 16px;
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--fd-text-dim);
 }
 .chart-legend span {
@@ -2164,7 +2165,7 @@ table.list th.num {
   max-width: 460px;
 }
 .tab-table-url {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--fd-text-faint);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -2271,10 +2272,10 @@ table.list th.num {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 12.5px;
+  font-size: 13px;
 }
 .recent-time {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--fd-text-faint);
   flex: 0 0 auto;
   font-variant-numeric: tabular-nums;
@@ -2314,7 +2315,7 @@ table.list th.num {
   align-items: center;
   gap: 12px;
   padding: 6px 10px;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--fd-text-faint);
 }
 .suggestions-footer .spacer {
@@ -2363,11 +2364,11 @@ table.list th.num {
   animation: fd-pop var(--fd-t-pop) var(--fd-ease);
 }
 .capture-title {
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 500;
 }
 .capture-bar .faint {
-  font-size: 11.5px;
+  font-size: 12px;
 }
 
 /* ------------------------- Shields ledger ------------------------------ */
@@ -2391,7 +2392,10 @@ table.list th.num {
   color: var(--fd-text-dim);
 }
 .ledger-row {
-  grid-template-columns: 88px 1fr 36px;
+  display: grid;
+  align-items: center;
+  grid-template-columns: 96px 1fr 48px;
+  gap: 12px;
 }
 .ledger-row .meter > span {
   background: var(--fd-accent);
@@ -2408,16 +2412,16 @@ table.list th.num {
   margin-top: 12px;
 }
 .toggle-row-desc {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--fd-text-faint);
 }
 .toggle-row-label {
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 500;
 }
 .shield-empty {
   margin: 12px 0 0;
-  font-size: 12.5px;
+  font-size: 13px;
   color: var(--fd-text-dim);
 }
 .download-popover {
@@ -2450,13 +2454,13 @@ table.list th.num {
 }
 .download-name {
   font-weight: 500;
-  font-size: 12.5px;
+  font-size: 13px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .download-meta {
-  font-size: 11px;
+  font-size: 12px;
   display: flex;
   gap: 6px;
   align-items: center;
@@ -2472,7 +2476,7 @@ table.list th.num {
   align-items: center;
   gap: 6px;
   margin-top: 4px;
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--fd-text-dim);
   cursor: pointer;
 }
@@ -2536,7 +2540,7 @@ table.list th.num {
 }
 .media-title {
   font-weight: 500;
-  font-size: 12.5px;
+  font-size: 13px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -2583,7 +2587,7 @@ table.list th.num {
 }
 .mini-title {
   font-weight: 500;
-  font-size: 12.5px;
+  font-size: 13px;
   flex: 1;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -2656,7 +2660,7 @@ table.list th.num {
   border-color: var(--fd-accent);
 }
 .theme-swatch-name {
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1.25;
   color: var(--fd-text);
 }

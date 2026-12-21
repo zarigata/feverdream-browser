@@ -382,7 +382,7 @@ export function RailApp() {
             <input className="input" placeholder="https://www.youtube.com" value={newUrl} onChange={(e) => setNewUrl(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && void addApp()} />
           </div>
           <div className="row between">
-            <span className="faint" style={{ fontSize: 11 }}>
+            <span className="faint" style={{ fontSize: 12 }}>
               Opens in an isolated sidebar view
             </span>
             <button className="btn primary sm" disabled={!newName.trim() || !newUrl.trim()} onClick={() => void addApp()}>
@@ -405,7 +405,7 @@ export function RailApp() {
               </button>
             </div>
           </div>
-          <div className="faint" style={{ fontSize: 11, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+          <div className="faint" style={{ fontSize: 12, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
             {activeApp.url}
           </div>
         </div>
@@ -490,11 +490,11 @@ function MediaCard({ item }: { item: MediaInfo }) {
         <div className="media-title" title={item.title}>
           {item.title || 'Untitled media'}
         </div>
-        <div className="faint" style={{ fontSize: 11.5, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+        <div className="faint" style={{ fontSize: 12, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
           {item.artist || item.site}
         </div>
         <div className="row" style={{ gap: 6, marginTop: 6 }}>
-          <span className="faint mono" style={{ fontSize: 10.5 }}>
+          <span className="faint mono" style={{ fontSize: 12 }}>
             {formatDuration(progress)}
           </span>
           <input
@@ -512,7 +512,7 @@ function MediaCard({ item }: { item: MediaInfo }) {
             className="range"
             aria-label="Seek"
           />
-          <span className="faint mono" style={{ fontSize: 10.5 }}>
+          <span className="faint mono" style={{ fontSize: 12 }}>
             {formatDuration(item.duration)}
           </span>
         </div>
@@ -577,7 +577,7 @@ function MediaCard({ item }: { item: MediaInfo }) {
         <div className="row" style={{ gap: 6, marginTop: 6 }}>
           <button
             className={cx('btn sm', siteMuted && 'primary')}
-            style={{ height: 24, fontSize: 11 }}
+            style={{ height: 24, fontSize: 12 }}
             title="Mute this site in all tabs"
             onClick={() => {
               const next = !siteMuted;
@@ -587,7 +587,7 @@ function MediaCard({ item }: { item: MediaInfo }) {
           >
             {siteMuted ? 'Site muted' : `Mute ${item.site || 'site'}`}
           </button>
-          <button className="btn ghost sm" style={{ height: 24, fontSize: 11 }} onClick={() => void fd.tabs.activate(item.tabId).catch(() => undefined)}>
+          <button className="btn ghost sm" style={{ height: 24, fontSize: 12 }} onClick={() => void fd.tabs.activate(item.tabId).catch(() => undefined)}>
             <Globe size={16} strokeWidth={1.5} /> Show tab
           </button>
         </div>

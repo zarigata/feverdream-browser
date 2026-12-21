@@ -1,6 +1,7 @@
 // Tracks in-progress browser downloads from Electron's will-download event,
 // persists them in SQLite and streams updates to the UI.
 import type { Session, DownloadItem as ElectronDownloadItem, WebContents } from 'electron';
+import fs from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { shell } from 'electron';
@@ -39,7 +40,16 @@ export class DownloadManager {
 
   private targetDir(): string {
     const settings = this.ctx.settings.get();
-    if (settings.downloadDir && settings.downloadDir.trim()) return ensureDir(settings.downloadDir.trim());
+    const configured = settings.downloadDir?.trim();
+    if (configured) {
+      const dir = ensureDir(configured);
+      try {
+        if (fs.statSync(dir).isDirectory()) return dir;
+        log.warn('downloadDir is not a directory, using default', configured);
+      } catch {
+        log.warn('downloadDir unusable, using default', configured);
+      }
+    }
     return ensureDir(defaultDownloadDir());
   }
 

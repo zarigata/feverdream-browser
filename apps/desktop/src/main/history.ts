@@ -28,6 +28,22 @@ function rowToEntry(row: HistoryRow): HistoryEntry {
   };
 }
 
+/**
+ * Canonical history key: scheme + host lowercased, default port dropped,
+ * path/query/hash preserved verbatim. Chromium reports some URLs with an
+ * uppercase scheme/host; keying on the raw string would split one page
+ * into multiple rows and miss title updates.
+ */
+export function historyKey(raw: string): string | null {
+  try {
+    const u = new URL(raw.trim());
+    if (u.protocol !== 'http:' && u.protocol !== 'https:') return null;
+    return `${u.protocol}//${u.host}${u.pathname}${u.search}${u.hash}`;
+  } catch {
+    return null;
+  }
+}
+
 function isRecordableUrl(raw: string): boolean {
   const url = (raw ?? '').trim();
   if (!url) return false;
@@ -70,16 +86,23 @@ export class HistoryRepo implements HistoryRepoContract {
 
   add(input: { url: string; title: string; favicon?: string | null; transition?: string }): void {
     const url = (input.url ?? '').trim();
-    if (!isRecordableUrl(url)) return;
+    const key = historyKey(url);
+    if (!key) return;
     const now = Date.now();
     const title = input.title ?? '';
     const favicon = input.favicon ?? null;
     const transition = input.transition ?? 'link';
 
-    const latest = this.db.get<HistoryRow>(
-      'SELECT id, url, title, favicon, visited_at, visit_count, transition FROM history WHERE url = ? ORDER BY visited_at DESC LIMIT 1',
-      url,
-    );
+    const latest =
+      this.db.get<HistoryRow>(
+        'SELECT id, url, title, favicon, visited_at, visit_count, transition FROM history WHERE url = ? ORDER BY visited_at DESC LIMIT 1',
+        key,
+      ) ??
+      // Rows written before canonical keys existed may store the raw form.
+      this.db.get<HistoryRow>(
+        'SELECT id, url, title, favicon, visited_at, visit_count, transition FROM history WHERE url = ? ORDER BY visited_at DESC LIMIT 1',
+        url,
+      );
     if (latest && now - latest.visited_at <= DEDUPE_WINDOW_MS) {
       this.db.run(
         'UPDATE history SET title = ?, favicon = ?, visit_count = visit_count + 1, visited_at = ?, transition = ? WHERE id = ?',
@@ -90,10 +113,13 @@ export class HistoryRepo implements HistoryRepoContract {
         latest.id,
       );
     } else {
+      // Store the canonical key, not the raw input: lookups match by key, so
+      // a first visit typed as `https://example.com:443/` would otherwise be
+      // invisible to every later variant (case/port) and dedupe would fail.
       this.db.run(
         'INSERT INTO history (id, url, title, favicon, visited_at, visit_count, transition) VALUES (?, ?, ?, ?, ?, ?, ?)',
         randomUUID(),
-        url,
+        key,
         title,
         favicon,
         now,
@@ -107,13 +133,18 @@ export class HistoryRepo implements HistoryRepoContract {
   /** Fill in the page title once the document reports it (history is recorded
    *  at commit time, before the title is known). */
   updateTitle(url: string, title: string): void {
-    const cleanUrl = (url ?? '').trim();
+    const cleanUrl = historyKey(url ?? '');
     const cleanTitle = (title ?? '').trim();
-    if (!cleanTitle || !isRecordableUrl(cleanUrl)) return;
-    const latest = this.db.get<HistoryRow>(
-      'SELECT id, title FROM history WHERE url = ? ORDER BY visited_at DESC LIMIT 1',
-      cleanUrl,
-    );
+    if (!cleanTitle || !cleanUrl) return;
+    const latest =
+      this.db.get<HistoryRow>(
+        'SELECT id, title FROM history WHERE url = ? ORDER BY visited_at DESC LIMIT 1',
+        cleanUrl,
+      ) ??
+      this.db.get<HistoryRow>(
+        'SELECT id, title FROM history WHERE url = ? ORDER BY visited_at DESC LIMIT 1',
+        (url ?? '').trim(),
+      );
     if (!latest || latest.title === cleanTitle) return;
     this.db.run('UPDATE history SET title = ? WHERE id = ?', cleanTitle, latest.id);
     this.notify();
@@ -190,7 +221,7 @@ export class HistoryRepo implements HistoryRepoContract {
   applyImportedTimestamp(url: string, visitedAt: number, visitCount: number): void {
     const latest = this.db.get<{ id: string }>(
       'SELECT id FROM history WHERE url = ? ORDER BY visited_at DESC LIMIT 1',
-      url,
+      historyKey(url) ?? url,
     );
     if (!latest) return;
     this.db.run(

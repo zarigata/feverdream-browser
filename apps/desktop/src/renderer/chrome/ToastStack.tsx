@@ -28,7 +28,7 @@ export function ToastStack({ toasts, onDismiss }: { toasts: ToastItem[]; onDismi
                   {t.action.label}
                 </button>
               )}
-              <button className="icon-btn" style={{ width: 22, height: 22 }} onClick={() => onDismiss(t.id)} aria-label="Dismiss">
+              <button className="icon-btn" style={{ width: 24, height: 24 }} onClick={() => onDismiss(t.id)} aria-label="Dismiss">
                 <X size={16} strokeWidth={1.5} />
               </button>
             </div>

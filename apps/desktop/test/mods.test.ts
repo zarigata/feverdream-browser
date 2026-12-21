@@ -217,6 +217,40 @@ describe('ModsService', () => {
     expect(travRes?.error).toMatch(/traversal/i);
     expect(fs.existsSync(path.join(tmp, '..', 'evil.txt'))).toBe(false);
 
+    // Absolute path entry (raw-byte patch, same technique as traversal).
+    const absZip = new AdmZip();
+    absZip.addFile('manifest.json', Buffer.from(JSON.stringify(validManifest({ wallpaper: undefined }))));
+    absZip.addFile('xx/evil.txt', Buffer.from('nope'));
+    const absRaw = absZip.toBuffer();
+    const absNeedle = Buffer.from('xx/evil.txt');
+    const absRepl = Buffer.from('/xx/evil.txt'); // equal length to the needle
+    let c2 = 0;
+    while (true) { const i = absRaw.indexOf(absNeedle, c2); if (i < 0) break; absRepl.copy(absRaw, i); c2 = i + absRepl.length; }
+    const absFile = path.join(tmp, 'absolute.fmod');
+    fs.writeFileSync(absFile, absRaw);
+    const absRes = await svc.installFile(absFile);
+    // AdmZip refuses to parse absolute entry names, so this is rejected at
+    // archive-read time rather than by the absolute-path check — still rejected.
+    expect(absRes?.ok).toBe(false);
+
+    // Nested traversal: sub/../../evil (segment check, not just prefix).
+    // AdmZip sanitizes names on write, so patch raw bytes equal-length:
+    // 'sub/ok/evil.txt' (15) -> 'sub/../../evil.txt' is longer, so instead
+    // patch 'aa/bb/evil.txt' (14) -> '../bb/evil.txt' (14).
+    const nestedZip = new AdmZip();
+    nestedZip.addFile('manifest.json', Buffer.from(JSON.stringify(validManifest({ wallpaper: undefined }))));
+    nestedZip.addFile('aa/bb/evil.txt', Buffer.from('nope'));
+    const nestedRaw = nestedZip.toBuffer();
+    const nNeedle = Buffer.from('aa/bb/evil.txt');
+    const nRepl = Buffer.from('../bb/evil.txt');
+    let c3 = 0;
+    while (true) { const i = nestedRaw.indexOf(nNeedle, c3); if (i < 0) break; nRepl.copy(nestedRaw, i); c3 = i + nRepl.length; }
+    const nestedFile = path.join(tmp, 'nested.fmod');
+    fs.writeFileSync(nestedFile, nestedRaw);
+    const nestedRes = await svc.installFile(nestedFile);
+    expect(nestedRes?.ok).toBe(false);
+    expect(nestedRes?.error).toMatch(/traversal/i);
+
     // Disallowed script file.
     const scriptFile = writeZipFile('script.fmod', { ...goodEntries(), 'evil.js': 'alert(1)' });
     const scriptRes = await svc.installFile(scriptFile);
@@ -326,6 +360,16 @@ describe('ModsService', () => {
     await svc.init();
     expect((await svc.installUrl('http://example.com/mod.fmod')).ok).toBe(false);
     expect((await svc.installUrl('not a url')).ok).toBe(false);
+    // SSRF: loopback / private / link-local / metadata hosts never fetch.
+    for (const u of [
+      'https://localhost/mod.fmod', 'https://127.0.0.1/mod.fmod', 'https://[::1]/mod.fmod',
+      'https://10.0.0.5/mod.fmod', 'https://192.168.1.1/mod.fmod', 'https://172.16.0.9/mod.fmod',
+      'https://169.254.169.254/latest/meta-data/', 'https://printer.local/mod.fmod',
+    ]) {
+      const res = await svc.installUrl(u);
+      expect(res.ok).toBe(false);
+      expect(res.error).toMatch(/public host/);
+    }
     const origFetch = globalThis.fetch;
     try {
       globalThis.fetch = vi.fn(async () => new Response('nope', { status: 404 })) as unknown as typeof fetch;

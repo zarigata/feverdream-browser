@@ -46,7 +46,7 @@ export class GroupsRepo implements GroupsRepoContract {
 
   create(name: string, color: string): TabGroup {
     const id = randomUUID();
-    const cleanName = typeof name === 'string' ? name.trim() : '';
+    const cleanName = typeof name === 'string' ? name.trim().slice(0, 40) : '';
     const cleanColor = typeof color === 'string' ? color.trim() : '';
     const group: TabGroup = {
       id,
@@ -70,7 +70,7 @@ export class GroupsRepo implements GroupsRepoContract {
   ): TabGroup | null {
     const current = this.get(groupId);
     if (!current) return null;
-    const nextName = typeof patch.name === 'string' && patch.name.trim() ? patch.name : current.name;
+    const nextName = typeof patch.name === 'string' && patch.name.trim() ? patch.name.trim().slice(0, 40) : current.name;
     const nextColor =
       typeof patch.color === 'string' && /^#[0-9a-fA-F]{6}$/.test(patch.color.trim()) ? patch.color.trim() : current.color;
     const next: TabGroup = {

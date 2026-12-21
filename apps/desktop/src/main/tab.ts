@@ -100,7 +100,9 @@ export class Tab extends EventEmitter<TabEvents> {
 
   private titleForUrl(url: string): string {
     if (isInternalUrl(url)) {
-      const p = internalPageOf(url);
+      // Shell documents (index.internal.html?url=…) carry the logical page
+      // in the query param; unwrap it like onUrlCommitted does.
+      const p = logicalInternalUrl(url) ?? internalPageOf(url);
       if (p) return INTERNAL_TITLES[p.page] ?? 'FeverDream';
     }
     if (url === 'about:blank') return 'New Tab';

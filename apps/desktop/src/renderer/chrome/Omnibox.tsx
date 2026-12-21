@@ -3,6 +3,7 @@ import { Search, History, Bookmark, Globe, Lock, AlertTriangle, ShieldAlert, Shi
 import type { AddressSuggestion } from '@shared/ipc';
 import type { ShieldCounters, TabState } from '@shared/types';
 import { cx, fd, playSound } from '../lib/fd';
+import { resolveAddress } from '../../shared/url';
 import { Favicon } from './Favicon';
 import { ShieldPanel } from './ShieldPanel';
 
@@ -126,18 +127,14 @@ export function Omnibox({ tab, windowId, onNavigate }: Props) {
     dirty.current = false;
     inputRef.current?.blur();
     setSuggestions([]);
-    if (/^feverdream:\/\//i.test(query) || /^(https?|file|about|data|view-source):/i.test(query)) {
-      onNavigate(query);
-      return;
-    }
-    if (/^[a-zA-Z0-9-]+(\.[a-zA-Z]{2,})(\/|\?|#|:\d+|$)/.test(query) || /^localhost(:\d+)?(\/|$)/.test(query)) {
-      onNavigate(`https://${query}`);
-      return;
-    }
+    // Single source of truth: resolveAddress validates bounds (IPv4 octets,
+    // port range) and never returns file:/javascript:/vbscript:. The main
+    // process also sanitizes on navigation (url-policy), but doing it here
+    // keeps a blocked scheme from ever reaching the tab.
     void fd.address
       .resolve(query)
       .then((r) => onNavigate(r.url))
-      .catch(() => onNavigate(`https://duckduckgo.com/?q=${encodeURIComponent(query)}`));
+      .catch(() => onNavigate(resolveAddress(query).url));
   };
 
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {

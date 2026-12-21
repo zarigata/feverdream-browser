@@ -145,7 +145,7 @@ export function ModsPage() {
         <div className="hero-card">
           <div className="row between wrap" style={{ gap: 12 }}>
             <div>
-              <div className="faint" style={{ fontSize: 11.5 }}>
+              <div className="faint" style={{ fontSize: 12 }}>
                 Active mod
               </div>
               <h2 style={{ margin: '4px 0 2px' }}>{activeMod.manifest.name}</h2>
@@ -189,7 +189,7 @@ export function ModsPage() {
                 <div className="panel-row">
                   <div style={{ minWidth: 0 }}>
                     <div style={{ fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{manifest.name}</div>
-                    <div className="faint" style={{ fontSize: 11.5 }}>
+                    <div className="faint" style={{ fontSize: 12 }}>
                       v{manifest.version} · {manifest.author}
                     </div>
                   </div>
@@ -256,12 +256,12 @@ export function ModsPage() {
                   <div style={{ borderTop: '1px solid var(--fd-border)', paddingTop: 10, marginTop: 4 }} className="col">
                     {themeColors.length > 0 && (
                       <div>
-                        <div className="faint" style={{ fontSize: 11, marginBottom: 4 }}>
+                        <div className="faint" style={{ fontSize: 12, marginBottom: 4 }}>
                           Theme tokens
                         </div>
                         <div className="row wrap" style={{ gap: 5 }}>
                           {themeColors.map(([k, v]) => (
-                            <span key={k} className="row" style={{ gap: 4, fontSize: 11, background: 'var(--fd-bg-elev2)', borderRadius: 6, padding: '2px 6px' }}>
+                            <span key={k} className="row" style={{ gap: 4, fontSize: 12, background: 'var(--fd-bg-elev2)', borderRadius: 6, padding: '2px 6px' }}>
                               <span style={{ width: 11, height: 11, borderRadius: 3, background: String(v), border: '1px solid var(--fd-border)' }} />
                               <span className="mono">{k}</span>
                             </span>
@@ -271,7 +271,7 @@ export function ModsPage() {
                     )}
                     {soundKeys.length > 0 && (
                       <div>
-                        <div className="faint" style={{ fontSize: 11, marginBottom: 4 }}>
+                        <div className="faint" style={{ fontSize: 12, marginBottom: 4 }}>
                           Sounds
                         </div>
                         <div className="row wrap" style={{ gap: 5 }}>
@@ -286,7 +286,7 @@ export function ModsPage() {
                     {manifest.wallpaper && (
                       <div className="row" style={{ gap: 6 }}>
                         <ImageIcon size={16} className="faint" />
-                        <span className="faint" style={{ fontSize: 11.5 }}>
+                        <span className="faint" style={{ fontSize: 12 }}>
                           Wallpaper: <span className="mono">{manifest.wallpaper}</span>
                         </span>
                       </div>
@@ -294,14 +294,14 @@ export function ModsPage() {
                     {manifest.music && (
                       <div className="row" style={{ gap: 6 }}>
                         <Play size={16} className="faint" />
-                        <span className="faint" style={{ fontSize: 11.5 }}>
+                        <span className="faint" style={{ fontSize: 12 }}>
                           Ambient music: <span className="mono">{manifest.music}</span> (toggle in Settings → Sounds)
                         </span>
                       </div>
                     )}
                     <div className="row" style={{ gap: 6 }}>
                       <FolderOpen size={16} className="faint" />
-                      <span className="faint" style={{ fontSize: 11.5 }}>
+                      <span className="faint" style={{ fontSize: 12 }}>
                         {formatBytes(m.sizeBytes)} · installed {new Date(m.installedAt).toLocaleDateString()} · <span className="mono">{manifest.id}</span>
                       </span>
                     </div>

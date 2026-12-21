@@ -18,6 +18,27 @@ interface BookmarkRow {
   updated_at: number;
 }
 
+const BLOCKED_BOOKMARK_SCHEMES = /^(javascript|vbscript|data|file|place):/i;
+/**
+ * Canonical bookmark key for dedupe/lookup only: scheme + host lowercased,
+ * default port dropped, path/query/hash verbatim. Stored rows keep their
+ * original form; lookups try the key first, then the raw string for rows
+ * written before canonical keys existed.
+ */
+export function bookmarkKey(raw: string): string | null {
+  try {
+    const u = new URL(raw.trim());
+    if (u.protocol !== 'http:' && u.protocol !== 'https:') return null;
+    return `${u.protocol}//${u.host}${u.pathname}${u.search}${u.hash}`;
+  } catch {
+    return null;
+  }
+}
+
+export function isSafeBookmarkUrl(url: string): boolean {
+  return typeof url === 'string' && url.trim().length > 0 && !BLOCKED_BOOKMARK_SCHEMES.test(url.trim());
+}
+
 function rowToBookmark(row: BookmarkRow): Bookmark {
   return {
     id: row.id,
@@ -214,6 +235,7 @@ export class BookmarksRepo implements BookmarksRepoContract {
   }
 
   add(input: { url: string; title: string; folder?: string | null; favicon?: string | null }): Bookmark {
+    if (!isSafeBookmarkUrl(input.url ?? '')) throw new Error('Unsafe bookmark URL');
     const url = input.url.trim();
     const existing = this.findByUrl(url);
     if (existing) {
@@ -221,7 +243,8 @@ export class BookmarksRepo implements BookmarksRepoContract {
       const favicon = input.favicon !== undefined ? input.favicon : existing.favicon;
       const folder = input.folder !== undefined ? input.folder : existing.folder;
       this.db.run(
-        'UPDATE bookmarks SET title = ?, favicon = ?, folder = ?, updated_at = ? WHERE id = ?',
+        'UPDATE bookmarks SET url = ?, title = ?, favicon = ?, folder = ?, updated_at = ? WHERE id = ?',
+        bookmarkKey(url) ?? existing.url,
         title,
         favicon ?? null,
         folder ?? null,
@@ -236,10 +259,14 @@ export class BookmarksRepo implements BookmarksRepoContract {
     const id = randomUUID();
     const row = this.db.get<{ next: number | null }>('SELECT MAX(sort_order) AS next FROM bookmarks');
     const order = (row?.next ?? -1) + 1;
+    // Store the canonical key, not the raw input: findByUrl matches by key,
+    // so a first add via `https://example.com:443/` would otherwise be
+    // invisible to later case/port variants and duplicate.
+    const storedUrl = bookmarkKey(url) ?? url;
     this.db.run(
       'INSERT INTO bookmarks (id, url, title, favicon, folder, sort_order, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
       id,
-      url,
+      storedUrl,
       input.title ?? '',
       input.favicon ?? null,
       input.folder ?? null,
@@ -250,7 +277,7 @@ export class BookmarksRepo implements BookmarksRepoContract {
     this.notify();
     return {
       id,
-      url,
+      url: storedUrl,
       title: input.title ?? '',
       favicon: input.favicon ?? null,
       folder: input.folder ?? null,
@@ -268,11 +295,13 @@ export class BookmarksRepo implements BookmarksRepoContract {
   update(id: string, patch: Partial<Pick<Bookmark, 'url' | 'title' | 'folder' | 'order' | 'favicon'>>): Bookmark | null {
     const current = this.findById(id);
     if (!current) return null;
-    const url = patch.url !== undefined ? patch.url.trim() : current.url;
+    const rawUrl = patch.url !== undefined ? patch.url.trim() : current.url;
+    if (!isSafeBookmarkUrl(rawUrl)) return current;
+    const url = bookmarkKey(rawUrl) ?? rawUrl;
     const title = patch.title !== undefined ? patch.title : current.title;
     const folder = patch.folder !== undefined ? patch.folder : current.folder;
     const favicon = patch.favicon !== undefined ? patch.favicon : current.favicon;
-    const order = patch.order !== undefined ? patch.order : current.order;
+    const order = patch.order !== undefined && Number.isFinite(patch.order) ? Math.max(0, Math.floor(patch.order)) : current.order;
     const now = Date.now();
     // The unique index on url would reject a collision with another bookmark; keep the update safe.
     const clash = this.findByUrl(url);
@@ -294,6 +323,11 @@ export class BookmarksRepo implements BookmarksRepoContract {
   }
 
   reorder(ids: string[]): void {
+    // Only a full permutation of existing ids may renumber: a partial or
+    // foreign list would leave omitted rows on stale sort_order values and
+    // create duplicate orders (unlike tabs.reorder, which guards this).
+    const existing = this.list().map((b) => b.id);
+    if (ids.length !== existing.length || new Set(ids).size !== ids.length || !ids.every((id) => existing.includes(id))) return;
     this.db.tx(() => {
       const now = Date.now();
       ids.forEach((id, index) => {
@@ -304,11 +338,22 @@ export class BookmarksRepo implements BookmarksRepoContract {
   }
 
   findByUrl(url: string): Bookmark | null {
-    const row = this.db.get<BookmarkRow>(
+    const trimmed = url.trim();
+    const key = bookmarkKey(trimmed);
+    if (!key) return null;
+    // Fast path: stored rows are canonical since the key normalization fix.
+    const direct = this.db.get<BookmarkRow>(
       'SELECT id, url, title, favicon, folder, sort_order, created_at, updated_at FROM bookmarks WHERE url = ?',
-      url.trim(),
+      key,
     );
-    return row ? rowToBookmark(row) : null;
+    if (direct) return rowToBookmark(direct);
+    // Legacy rows may store the raw URL form; match by re-canonicalizing
+    // stored rows (finds by URL are rare enough for a scan).
+    const rows = this.db.all<BookmarkRow>(
+      'SELECT id, url, title, favicon, folder, sort_order, created_at, updated_at FROM bookmarks',
+    );
+    const legacy = rows.find((r) => bookmarkKey(r.url) === key);
+    return legacy ? rowToBookmark(legacy) : null;
   }
 
   private findById(id: string): Bookmark | null {
@@ -387,6 +432,11 @@ export class BookmarksRepo implements BookmarksRepoContract {
     }
     let html: string;
     try {
+      // A real export is a few hundred KB; refuse absurd files before slurping.
+      if (fs.statSync(source).size > 32 * 1024 * 1024) {
+        summary.errors.push('Bookmarks file is too large (over 32 MB).');
+        return summary;
+      }
       html = fs.readFileSync(source, 'utf8');
     } catch (err) {
       summary.errors.push(`Could not read bookmarks file: ${(err as Error).message}`);
@@ -397,15 +447,11 @@ export class BookmarksRepo implements BookmarksRepoContract {
     const seen = new Set<string>();
     for (const { raw: openTag, title: parsedTitle, folder: nestedFolder } of parsed) {
       const href = attr(openTag, 'href');
-      if (!href) {
+      if (!href || !isSafeBookmarkUrl(href)) {
         summary.skipped++;
         continue;
       }
-      if (/^(javascript|data|place):/i.test(href.trim())) {
-        summary.skipped++;
-        continue;
-      }
-      const url = href.trim();
+      const url = bookmarkKey(href) ?? href.trim();
       if (seen.has(url) || this.findByUrl(url)) {
         summary.skipped++;
         continue;
@@ -443,8 +489,19 @@ export class BookmarksRepo implements BookmarksRepoContract {
   replaceAll(records: Bookmark[]): void {
     this.db.tx(() => {
       const now = Date.now();
+      // Dedupe by canonical URL key: a sync payload can repeat one URL under
+      // different ids, and the UNIQUE(url) index would abort the whole tx.
+      // Only ids actually written below may survive the prune — an unsafe or
+      // duplicate record must not keep its previous row alive.
+      const seenKeys = new Set<string>();
+      const keepIds = new Set<string>();
       for (const rec of records) {
+        if (!isSafeBookmarkUrl(rec.url ?? '')) continue;
+        const url = bookmarkKey(rec.url) ?? rec.url.trim();
+        if (seenKeys.has(url)) continue;
+        seenKeys.add(url);
         const id = rec.id || randomUUID();
+        keepIds.add(id);
         const sortOrder = typeof rec.order === 'number' ? rec.order : 0;
         const createdAt = rec.createdAt || now;
         const updatedAt = rec.updatedAt || now;
@@ -460,7 +517,7 @@ export class BookmarksRepo implements BookmarksRepoContract {
              created_at = excluded.created_at,
              updated_at = excluded.updated_at`,
           id,
-          rec.url,
+          url,
           rec.title ?? '',
           rec.favicon ?? null,
           rec.folder ?? null,
@@ -469,7 +526,6 @@ export class BookmarksRepo implements BookmarksRepoContract {
           updatedAt,
         );
       }
-      const keepIds = new Set(records.map((r) => r.id).filter(Boolean));
       if (keepIds.size === 0) {
         this.db.run('DELETE FROM bookmarks');
       } else {

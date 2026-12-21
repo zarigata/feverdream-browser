@@ -389,7 +389,7 @@ export function ErrorPage() {
           ) : null}
           Check the address for typos, your internet connection, or try again.
         </p>
-        <div className="mono faint" style={{ fontSize: 11.5, marginBottom: 16 }}>
+        <div className="mono faint" style={{ fontSize: 12, marginBottom: 16 }}>
           {desc} ({code})
         </div>
         <div className="row" style={{ justifyContent: 'center', gap: 8 }}>

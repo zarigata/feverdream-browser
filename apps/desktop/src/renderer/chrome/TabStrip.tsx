@@ -3,6 +3,7 @@ import { Plus, X, Pin, Volume2, VolumeX, Moon, Lock } from 'lucide-react';
 import type { TabGroup, TabState } from '@shared/types';
 import { Favicon, pageTitleFromUrl } from './Favicon';
 import { cx, fd, playSound } from '../lib/fd';
+import { GROUP_COLORS } from '../lib/groups';
 
 interface Props {
   tabs: TabState[];
@@ -104,6 +105,7 @@ export function TabStrip({ tabs, groups, windowId, isPrivate, onNewTab }: Props)
               title={tab.title || pageTitleFromUrl(tab.url)}
               role="tab"
               aria-selected={tab.isActive}
+              aria-label={tab.title || pageTitleFromUrl(tab.url)}
               tabIndex={0}
               onKeyDown={(e) => {
                 if (e.key === 'Enter' || e.key === ' ') {
@@ -158,7 +160,6 @@ function TabMenu({ tab, tabs, groups, windowId, isPrivate, onClose }: { tab: Tab
     </button>
   );
   const index = tabs.findIndex((t) => t.id === tab.id);
-  const groupColors = ['#ff5d8f', '#c2410c', '#39d98a', '#d9a441', '#4cc38a'];
   return (
     <>
       <div className="tab-menu-backdrop" onClick={onClose} />
@@ -179,7 +180,7 @@ function TabMenu({ tab, tabs, groups, windowId, isPrivate, onClose }: { tab: Tab
               onClick={() => {
                 onClose();
                 const tabIds = tabs.filter((t) => !t.isPinned).map((t) => t.id);
-                void fd.groups.create(windowId, `Group ${groups.length + 1}`, groupColors[groups.length % groupColors.length], tabIds);
+                void fd.groups.create(windowId, `Group ${groups.length + 1}`, GROUP_COLORS[groups.length % GROUP_COLORS.length], tabIds);
               }}
             >
               <span className="suggestion-icon">

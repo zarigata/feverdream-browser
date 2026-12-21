@@ -218,6 +218,7 @@ export class VaultServiceImpl implements VaultServiceContract {
   private keychain = false;
   private deviceIdCache: string | null = null;
   private clipboardClearTimers = new Map<string, ReturnType<typeof setTimeout>>();
+  private clipboardHandle: { writeText?: (s: string) => void; readText?: () => string } | null = null;
 
   constructor(
     private readonly ctx: AppContext,
@@ -260,7 +261,7 @@ export class VaultServiceImpl implements VaultServiceContract {
   private writeMeta(meta: VaultMeta): void {
     const dir = path.dirname(this.metaPath);
     fs.mkdirSync(dir, { recursive: true });
-    const tmp = `${this.metaPath}.tmp-${process.pid}-${Date.now()}`;
+    const tmp = `${this.metaPath}.tmp-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2)}`;
     fs.writeFileSync(tmp, JSON.stringify(meta, null, 2), { encoding: 'utf8', mode: 0o600 });
     fs.renameSync(tmp, this.metaPath);
     this.meta = meta;
@@ -412,6 +413,15 @@ export class VaultServiceImpl implements VaultServiceContract {
       clearTimeout(this.autoLockTimer);
       this.autoLockTimer = null;
     }
+    // A locked vault must not leave copied secrets on the clipboard.
+    for (const timer of this.clipboardClearTimers.values()) clearTimeout(timer);
+    this.clipboardClearTimers.clear();
+    try {
+      if (this.clipboardHandle?.readText?.()) this.clipboardHandle.writeText!('');
+    } catch {
+      /* ignore */
+    }
+    this.clipboardHandle = null;
     this.deleteSessionCache();
     this.ctx.bus.emit('vault:locked', {});
     this.ctx.bus.emit('vault:changed', {});
@@ -899,6 +909,7 @@ export class VaultServiceImpl implements VaultServiceContract {
       throw new Error('clipboard unavailable');
     }
     clipboard.writeText!(text);
+    this.clipboardHandle = clipboard;
     this.touchActivity();
     // Auto-clear the clipboard after 30s if it still holds our secret.
     const existing = this.clipboardClearTimers.get(field);
