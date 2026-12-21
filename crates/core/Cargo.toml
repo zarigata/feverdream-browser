@@ -1,0 +1,9 @@
+[package]
+name = "feverdream-core"
+version = "0.1.0"
+edition = "2021"
+license = "MPL-2.0"
+description = "Pure Rust security/policy core for FeverDream — no Electron, no I/O"
+
+[dependencies]
+url = "2"
