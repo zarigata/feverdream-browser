@@ -9,7 +9,7 @@ description = "N-API wrapper around Brave's adblock-rust engine for FeverDream S
 crate-type = ["cdylib"]
 
 [dependencies]
-adblock = { package = "adblock", version = "0.11", features = ["full-regex-handling", "regex-debug-info", "embedded-domain-resolver"] }
+adblock = { package = "adblock", version = "0.11", features = ["full-regex-handling", "debug-info", "embedded-domain-resolver"] }
 napi = { version = "3", default-features = false, features = ["napi8"] }
 napi-derive = "3"
 serde_json = "1"

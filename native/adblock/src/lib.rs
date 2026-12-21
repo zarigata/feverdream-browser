@@ -35,7 +35,7 @@ fn parse_resources(resources_json: Option<String>) -> Result<Vec<Resource>> {
 pub fn new_engine(filter_lines: Vec<String>, resources_json: Option<String>) -> Result<External<EngineHandle>> {
     let mut filter_set = FilterSet::new(true);
     let options = ParseOptions {
-        format: adblock::lists::Format::Standard,
+        format: adblock::lists::FilterFormat::Standard,
         ..Default::default()
     };
     for list in &filter_lines {
@@ -63,10 +63,10 @@ pub fn cosmetic_resources(handle: &External<EngineHandle>, url: String) -> Strin
     let resources = handle.engine.url_cosmetic_resources(&url);
     serde_json::json!({
         "hide_selectors": resources.hide_selectors,
-        "style_selectors": resources.style_selectors,
-        "exceptions": resources.exceptions.into_keys().collect::<Vec<String>>(),
-        "injections": resources.injections,
-        "generichide": false,
+        "style_selectors": resources.procedural_actions,
+        "exceptions": resources.exceptions.iter().collect::<Vec<&String>>(),
+        "injections": resources.injected_script,
+        "generichide": resources.generichide,
     })
     .to_string()
 }
@@ -91,7 +91,9 @@ pub fn serialize(handle: &External<EngineHandle>) -> Buffer {
 
 #[napi]
 pub fn deserialize(data: Buffer) -> Result<External<EngineHandle>> {
-    let engine = Engine::deserialize(&data, true)
-        .map_err(|e| Error::from_reason(format!("adblock engine deserialize failed: {e}")))?;
+    let mut engine = Engine::from_filter_set(FilterSet::new(true), true);
+    engine
+        .deserialize(&data)
+        .map_err(|e| Error::from_reason(format!("adblock engine deserialize failed: {e:?}")))?;
     Ok(External::new(EngineHandle { engine }))
 }
