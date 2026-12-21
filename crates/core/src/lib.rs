@@ -5,6 +5,8 @@
 //! parity harness proves byte-for-byte agreement; this crate is the Rust
 //! reference implementation for the security boundary.
 
+pub mod download;
+
 pub const EXTERNAL_PROTOCOLS: &[&str] = &[
     "mailto:", "tel:", "sms:", "magnet:", "webcal:", "irc:", "ircs:",
     "spotify:", "steam:", "discord:", "slack:",
