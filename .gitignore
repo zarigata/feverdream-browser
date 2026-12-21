@@ -79,3 +79,5 @@ $RECYCLE.BIN/
 .rentless/
 .plans/
 .notes/
+
+target/
