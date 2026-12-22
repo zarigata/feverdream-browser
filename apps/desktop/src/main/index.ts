@@ -368,7 +368,10 @@ async function boot(): Promise<void> {
     const tab = tabId ? context.tabs.get(tabId) : null;
     const wid = tab?.windowId ?? context.windows.getActiveWindowId() ?? undefined;
     context.windows.broadcast(IPC.permissionsPending, payload, { windowId: wid });
-    return pending.request(payload.id, 120_000, (decision) => context.permissions.set(origin, permission, decision));
+    const granted = await pending.request(payload.id, 120_000, (decision) => context.permissions.set(origin, permission, decision));
+    // Also covers the timeout, where no UI click removed the prompt.
+    context.windows.broadcast(IPC.permissionsResolved, { id: payload.id }, { windowId: wid });
+    return granted;
   };
   context.permissions.respond = (id: string, decision: 'allow' | 'deny', remember: boolean) => pending.respond(id, decision, remember);
 

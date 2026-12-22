@@ -216,6 +216,7 @@ const api = {
     set: (origin: string, permission: string, decision: 'allow' | 'deny' | 'ask') => invoke<void>(IPC.permissionsSet, origin, permission, decision),
     clear: (origin?: string) => invoke<void>(IPC.permissionsClear, origin),
     onRequest: (cb: (req: PermissionRequestPayload) => void) => on<[PermissionRequestPayload]>(IPC.permissionsPending, cb),
+    onResolved: (cb: (ev: { id: string }) => void) => on<[{ id: string }]>(IPC.permissionsResolved, cb),
     respond: (id: string, decision: 'allow' | 'deny', remember: boolean) => invoke<void>(IPC.permissionsRespond, id, decision, remember),
   },
   privacy: {

@@ -1,4 +1,4 @@
-import type { PermissionRequestPayload } from '@shared/ipc';
+import type { PermissionRequestPayload } from '../../shared/ipc';
 
 /** Prompts are answered oldest first; a newer request must not hide an older one. */
 export function enqueuePermission(queue: PermissionRequestPayload[], req: PermissionRequestPayload): PermissionRequestPayload[] {

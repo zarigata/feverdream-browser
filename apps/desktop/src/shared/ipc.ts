@@ -476,6 +476,7 @@ export interface FeverDreamAPI {
     set(origin: string, permission: string, decision: 'allow' | 'deny' | 'ask'): Promise<void>;
     clear(origin?: string): Promise<void>;
     onRequest(cb: (req: PermissionRequestPayload) => void): Unsubscribe;
+    onResolved(cb: (ev: { id: string }) => void): Unsubscribe;
     respond(id: string, decision: 'allow' | 'deny', remember: boolean): Promise<void>;
   };
   privacy: {

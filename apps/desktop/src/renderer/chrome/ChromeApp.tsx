@@ -93,7 +93,12 @@ export function ChromeApp() {
   }, [pushToast]);
 
   useEffect(() => {
-    return fd.permissions.onRequest((req) => setPermissions((q) => enqueuePermission(q, req)));
+    const offRequest = fd.permissions.onRequest((req) => setPermissions((q) => enqueuePermission(q, req)));
+    const offResolved = fd.permissions.onResolved?.(({ id }) => setPermissions((q) => dequeuePermission(q, id)));
+    return () => {
+      offRequest();
+      offResolved?.();
+    };
   }, []);
 
   useEffect(() => {
