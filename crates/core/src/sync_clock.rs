@@ -152,6 +152,7 @@ mod tests {
         assert_eq!(serialize_clock(&vv(&[])), "{}");
     }
 
+    #[test]
     fn clone_drops_non_positive_and_serializes_sorted() {
         let dirty = vv(&[("b", 2), ("a", 0), ("c", -1)]);
         assert_eq!(clone_clock(&dirty), vv(&[("b", 2)]));
