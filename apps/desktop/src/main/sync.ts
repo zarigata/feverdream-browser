@@ -526,7 +526,10 @@ export class SyncServiceImpl implements SyncServiceContract {
       // only when we cannot compare; the wrapped VEK differs only on password change.
       const remoteUpdated = Number(remoteMeta.updatedAt) || 0;
       const localUpdated = Number(localMeta.updatedAt) || 0;
-      if (remoteUpdated > localUpdated && remoteMeta.wrappedVek !== localMeta.wrappedVek) {
+      // Both metas come from separate JSON.parse calls, so wrappedVek
+      // objects are never identical by reference — compare serialized
+      // content, otherwise the warning fires on every newer remote.
+      if (remoteUpdated > localUpdated && JSON.stringify(remoteMeta.wrappedVek) !== JSON.stringify(localMeta.wrappedVek)) {
         // Do not silently swap keys under an unlocked vault; leave local meta in place.
         log.warn('[sync] remote vault metadata is newer; keeping local keys until next unlock/password sync');
       }
