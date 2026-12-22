@@ -158,7 +158,7 @@ export interface EarlySettings {
 export function readEarlySettings(file: string): EarlySettings {
   let raw: unknown = {};
   try {
-    if (fs.existsSync(file)) raw = JSON.parse(fs.readFileSync(file, 'utf8'));
+    if (fs.existsSync(file)) raw = JSON.parse(fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, ''));
   } catch {
     raw = {};
   }
