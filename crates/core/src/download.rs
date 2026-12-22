@@ -154,6 +154,23 @@ mod tests {
     }
 
     #[test]
+    fn fallback_stamp_used_when_numbered_exhausted_but_stamp_free_286() {
+        // All 1000 numbered variants exist, timestamp fallback free: no "-1" suffix.
+        let exists = |p: &str| {
+            let n = p.rsplit('/').next().unwrap_or(p);
+            n == "f.zip" || (n.starts_with("f (") && n.ends_with(").zip"))
+        };
+        let mut stamp = 0i64;
+        assert_eq!(unique_download_path("/d", "f.zip", exists, 5000, &mut stamp), "/d/f-5000.zip");
+        assert_eq!(stamp, 5000);
+        // Same stamp, fallback now exists too -> "-1" suffix (TS parity).
+        let exists2 = |p: &str| exists(p) || p.ends_with("/f-5000.zip");
+        let mut stamp = 5000i64;
+        assert_eq!(unique_download_path("/d", "f.zip", exists2, 5000, &mut stamp), "/d/f-5001-1.zip");
+        assert_eq!(stamp, 5001);
+    }
+
+    #[test]
     fn sanitize_only_leading_dots_stripped() {
         assert_eq!(sanitize_download_name("a..b.zip"), "a..b.zip"); // inner dots kept
         assert_eq!(sanitize_download_name(".."), "download"); // all dots stripped -> empty
