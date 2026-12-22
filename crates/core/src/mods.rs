@@ -3,10 +3,20 @@
 //! manifest id/version/key validation.
 
 /// Port of `normalizeEntryName`: backslashes become slashes, leading `./`
-/// segments are stripped.
+/// segments are stripped. TS `/^\.\/+/` strips one run of `./` chars only
+/// (`././x` → `./x`, `.//x` → `x`); `trim_start_matches("./")` would strip
+/// repeated segments and diverge.
 pub fn normalize_entry_name(raw: &str) -> String {
     let replaced: String = raw.chars().map(|c| if c == '\\' { '/' } else { c }).collect();
-    replaced.trim_start_matches("./").to_string()
+    // Single pass: consume one '.' then a run of '/'. Any other prefix stays.
+    // TS `/^\.\/+/'`: '.' followed by ONE OR MORE '/' — a second '.'
+    // (e.g. `..//x`) must not strip.
+    let mut chars = replaced.chars();
+    if chars.next() == Some('.') && chars.clone().next() == Some('/') {
+        let rest: String = chars.collect();
+        return rest.trim_start_matches('/').to_string();
+    }
+    replaced
 }
 
 /// Port of `isSafeRelPath`: no NUL, no absolute/Windows-drive prefixes,
@@ -20,10 +30,14 @@ pub fn is_safe_rel_path(rel: &str) -> bool {
     !normalized.split('/').any(|p| p == ".." || p == "." || p.is_empty())
 }
 
-/// Port of `extOf`: lowercased extension including the dot.
+/// Port of `extOf` (`path.extname` lowercased): extension from the last dot,
+/// but a leading dot of a dotfile (`.css`) is not an extension, and a
+/// trailing dot yields `"."`. Empty for no dot.
 pub fn ext_of(name: &str) -> String {
-    match name.rfind('.') {
-        Some(i) if i > 0 => name[i..].to_ascii_lowercase(),
+    // Only the last path segment matters (path.extname semantics).
+    let base = name.rsplit('/').next().unwrap_or("");
+    match base.rfind('.') {
+        Some(i) if i > 0 => base[i..].to_ascii_lowercase(),
         _ => String::new(),
     }
 }
@@ -36,12 +50,23 @@ pub fn is_safe_theme_value(value: &str) -> bool {
         return false;
     }
     let lower = value.to_ascii_lowercase();
-    let bad = [
-        "url(", "expression(", "javascript:", "@import", "/*", "*/",
-    ];
+    // `url\s*(` / `expression\s*\(` (TS regex, whitespace between name and
+    // paren) plus the other literal bad patterns.
+    for name in ["url", "expression"] {
+        // Split on '(': the segment before each '(' ends at the paren.
+        // Trim trailing whitespace; the check is that the segment ENDS
+        // with `name` (the char before it, if any, must be whitespace
+        // or the segment start, mirroring `\bname\s*\(`).
+        for seg in lower.split('(') {
+            let tail = seg.trim_end();
+            let start = tail.len().saturating_sub(name.len());
+            if tail.ends_with(name) && (start == 0 || tail.as_bytes()[start - 1].is_ascii_whitespace()) {
+                return false;
+            }
+        }
+    }
+    let bad = ["javascript:", "@import", "/*", "*/"];
     if bad.iter().any(|m| lower.contains(m)) { return false; }
-    // `url\s*(` and `expression\s*(` with whitespace between name and paren.
-    if lower.split_whitespace().any(|tok| tok == "url" || tok == "expression") { return false; }
     true
 }
 
@@ -162,5 +187,27 @@ mod tests {
     fn extensions_lowercased() {
         assert_eq!(ext_of("Theme.CSS"), ".css");
         assert_eq!(ext_of("noext"), "");
+    }
+
+    #[test]
+    fn normalize_and_ext_ts_parity() {
+        assert_eq!(normalize_entry_name(".//x"), "x");
+        assert_eq!(normalize_entry_name("././x"), "./x"); // TS: one run only
+        assert_eq!(normalize_entry_name("..//x"), "..//x");
+        assert_eq!(normalize_entry_name(".../x"), ".../x");
+        assert_eq!(normalize_entry_name(".x"), ".x");
+        assert_eq!(normalize_entry_name("./x"), "x");
+        assert_eq!(ext_of(".css"), ""); // dotfile: no extension
+        assert_eq!(ext_of("..css"), ".css");
+        assert_eq!(ext_of("a."), ".");
+        assert_eq!(ext_of("a.tar.GZ"), ".gz");
+        assert_eq!(ext_of("dir.with.dots/file"), "");
+    }
+
+    #[test]
+    fn theme_value_whitespace_paren() {
+        assert!(!is_safe_theme_value("url (x)")); // url\s*(
+        assert!(!is_safe_theme_value("a expression (x)"));
+        assert!(is_safe_theme_value("curly url")); // no paren
     }
 }
