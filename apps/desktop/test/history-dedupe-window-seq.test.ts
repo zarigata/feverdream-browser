@@ -60,6 +60,20 @@ describe('HistoryRepo dedupe window sequence equivalence', () => {
     expect(rows[1]!.title).toBe('first'); // older row untouched
   });
 
+  it('search boundCount: -1, 0, 1.9, NaN, Infinity and empty-query fallback', () => {
+    const repo = openRepo();
+    for (let i = 0; i < 3; i++) repo.add({ url: `https://match-${i}.example/`, title: `match ${i}` });
+    expect(repo.search('match', -1)).toHaveLength(0); // clamped to 0
+    expect(repo.search('match', 0)).toHaveLength(0);
+    expect(repo.search('match', 1.9)).toHaveLength(1); // floored
+    expect(repo.search('match', NaN)).toHaveLength(3); // fallback 50 (all 3)
+    expect(repo.search('match', Infinity)).toHaveLength(3); // fallback 50
+    expect(repo.search('', 1)).toHaveLength(1); // empty query -> recent({limit: max})
+    expect(repo.search('   ', 2)).toHaveLength(2);
+    expect(repo.recent({ limit: -1 })).toHaveLength(0);
+    expect(repo.recent({ limit: 1.9, offset: -5 })).toHaveLength(1); // offset clamped to 0
+  });
+
   it('visit exactly at WINDOW boundary collapses (<= window)', () => {
     const repo = openRepo();
     repo.add({ url: 'https://a.example/', title: 'A1' });
