@@ -121,6 +121,21 @@ pub fn categorize(meta_category_key: Option<String>, meta_category_name: Option<
 }
 
 #[napi]
+pub fn clamp_setting(value: Option<f64>, min: f64, max: f64, fallback: f64, integer: bool) -> f64 {
+    feverdream_core::settings::clamp(value, min, max, fallback, integer)
+}
+
+#[napi]
+pub fn safe_page_url_setting(value: Option<String>, fallback: String, allow_empty: bool) -> String {
+    feverdream_core::settings::safe_page_url(value.as_deref(), &fallback, allow_empty)
+}
+
+#[napi]
+pub fn bound_custom_css_setting(css: String) -> String {
+    feverdream_core::settings::bound_custom_css(&css)
+}
+
+#[napi]
 pub fn sanitize_download_name(filename: String) -> String {
     feverdream_core::download::sanitize_download_name(&filename)
 }

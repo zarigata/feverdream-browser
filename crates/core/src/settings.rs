@@ -49,9 +49,19 @@ pub fn safe_page_url(value: Option<&str>, fallback: &str, allow_empty: bool) -> 
     }
 }
 
-/// Port of the `customCss` bound: cap at 100,000 characters.
+/// Port of the `customCss` bound: cap at 100,000 characters. TS uses
+/// `.slice(0, 100_000)`, which counts UTF-16 code units (not chars), so
+/// truncate on UTF-16 unit boundaries to match byte-for-byte.
 pub fn bound_custom_css(css: &str) -> String {
-    css.chars().take(100_000).collect()
+    let mut units = 0usize;
+    let mut out = String::with_capacity(css.len());
+    for ch in css.chars() {
+        let w = ch.len_utf16();
+        if units + w > 100_000 { break; }
+        units += w;
+        out.push(ch);
+    }
+    out
 }
 
 #[cfg(test)]
