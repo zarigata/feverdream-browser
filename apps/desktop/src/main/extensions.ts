@@ -90,7 +90,15 @@ export class ExtensionsService {
     // indexed but are skipped until the manifest reads again.
     const all = this.state.get().extensions;
     const present = all.filter((e) => fs.existsSync(path.join(this.dir, e.id)));
-    if (present.length !== all.length) this.state.set({ version: 1, extensions: present });
+    // Folders the index doesn't know (lost or corrupt extensions.json) come
+    // back disabled, so nothing starts running without the user's say-so.
+    const known = new Set(present.map((e) => e.id));
+    for (const d of fs.readdirSync(this.dir, { withFileTypes: true })) {
+      if (!d.isDirectory() || known.has(d.name) || !isValidExtensionDirId(d.name) || this.readManifest(d.name) === null) continue;
+      const installedAt = Math.round(fs.statSync(path.join(this.dir, d.name)).mtimeMs);
+      present.push({ id: d.name, enabled: false, source: d.name.startsWith('local-') ? 'file' : 'webstore', installedAt });
+    }
+    if (present.length !== all.length || present.some((e, i) => e !== all[i])) this.state.set({ version: 1, extensions: present });
     for (const e of present) if (e.enabled && this.readManifest(e.id) !== null) await this.load(e.id);
   }
 
