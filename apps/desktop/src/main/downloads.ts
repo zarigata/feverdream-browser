@@ -123,7 +123,9 @@ export class DownloadsRepo implements DownloadsRepoContract {
       item.mimeType ?? '',
       item.danger ? 1 : 0,
     );
-    this.notifyChanged();
+    // Progress ticks (~8/s per download) only patch one row via onUpdated; the
+    // full-list broadcast re-reads and ships every history row to every window.
+    if (!existing || existing.state !== item.state) this.notifyChanged();
     this.notifyUpdated(item);
   }
 
