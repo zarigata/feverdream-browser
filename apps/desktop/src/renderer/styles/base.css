@@ -920,6 +920,18 @@ html.fd-chrome-doc body {
   overflow-x: auto;
   font-size: 12px;
 }
+/* Items keep their size and the bar scrolls; a shrinking item wraps word-per-line
+   and grows the bar (and the whole chrome) vertically. */
+.groupbar > * {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+.group-chip-name {
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 500;
+}
 .group-chip {
   display: inline-flex;
   align-items: center;
@@ -933,6 +945,7 @@ html.fd-chrome-doc body {
 .group-chip-main {
   display: inline-flex;
   align-items: center;
+  min-height: 24px;
   gap: 6px;
   color: var(--fd-text);
   font-size: 12px;

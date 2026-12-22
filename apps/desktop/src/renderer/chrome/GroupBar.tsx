@@ -43,11 +43,11 @@ export function GroupBar({ groups, tabs }: { groups: TabGroup[]; tabs: TabState[
             <button
               className="group-chip-main"
               onClick={() => void fd.groups.update(g.id, { collapsed: !g.collapsed })}
-              title={g.collapsed ? 'Expand group' : 'Collapse group'}
+              title={`${g.collapsed ? 'Expand' : 'Collapse'} group “${g.name}”`}
             >
               <span className="tab-group-dot" style={{ background: g.color }} />
               {g.collapsed ? <ChevronRight size={16} strokeWidth={1.5} /> : <ChevronDown size={16} strokeWidth={1.5} />}
-              <span style={{ fontWeight: 500 }}>{g.name}</span>
+              <span className="group-chip-name">{g.name}</span>
               <span className="faint mono">{count}</span>
             </button>
             <button
