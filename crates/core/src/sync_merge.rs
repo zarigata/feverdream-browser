@@ -464,6 +464,35 @@ mod tests {
     }
 
     #[test]
+    fn concurrent_deleted_passwords_do_not_conflict_copy() {
+        // Deleted concurrent passwords collapse to one winner (conflict
+        // copies only for live/live password edits).
+        let local = vec![rec("passwords", "p1", 10, true, &[("a", 1)])];
+        let remote = vec![rec("passwords", "p1", 20, false, &[("b", 1)])];
+        let merged = merge_bundles(&local, &remote);
+        assert_eq!(merged.len(), 1);
+        assert_eq!(merged[0].updated_at, 20); // later wins, no conflict copy
+        let both_deleted = merge_bundles(
+            &vec![rec("passwords", "p1", 10, true, &[("a", 1)])],
+            &vec![rec("passwords", "p1", 20, true, &[("b", 1)])],
+        );
+        assert_eq!(both_deleted.len(), 1);
+        assert!(both_deleted[0].deleted);
+    }
+
+    #[test]
+    fn conflict_copy_remerge_is_stable() {
+        let local = vec![rec("passwords", "p1", 10, false, &[("a", 1)])];
+        let remote = vec![rec("passwords", "p1", 20, false, &[("b", 1)])];
+        let merged = merge_bundles(&local, &remote);
+        assert_eq!(merged.len(), 2);
+        // Re-merging the same pair must not stack -conflict- suffixes.
+        let again = merge_bundles(&merged, &merged);
+        assert_eq!(again, merged);
+        assert!(!again.iter().any(|r| r.record_id.contains("-conflict-a-1-conflict")));
+    }
+
+    #[test]
     fn seeded_concurrent_merges_are_commutative_and_idempotent() {
         // Deterministic LCG (seed 42) generating concurrent edits on two devices.
         let mut state: u64 = 42;
