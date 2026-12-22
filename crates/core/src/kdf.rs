@@ -112,6 +112,26 @@ mod tests {
     }
 
     #[test]
+    fn decode_base64_rfc4648_oracle_291() {
+        // RFC 4648 §10 test vectors.
+        let vectors: &[(&str, &[u8])] = &[
+            ("", &[]), ("Zg==", b"f"), ("Zm8=", b"fo"), ("Zm9v", b"foo"),
+            ("Zm9vYg==", b"foob"), ("Zm9vYmE=", b"fooba"), ("Zm9vYmFy", b"foobar"),
+        ];
+        for (input, expected) in vectors {
+            assert_eq!(&decode_base64(input)[..], *expected, "decode {input}");
+        }
+        // Unpadded inputs decode the same.
+        assert_eq!(decode_base64("Zg"), decode_base64("Zg=="));
+        assert_eq!(decode_base64("Zm9vYmFy"), b"foobar".to_vec());
+        // Invalid char truncates: returns bytes decoded so far.
+        assert_eq!(decode_base64("Zm9v!YmFy"), b"foo".to_vec());
+        assert_eq!(decode_base64("!Zm9v"), Vec::<u8>::new());
+        // Single trailing char contributes only 6 bits -> no extra byte.
+        assert_eq!(decode_base64("Z"), Vec::<u8>::new());
+    }
+
+    #[test]
     fn salt_and_params_change_output() {
         let a = derive_master_key("pw", &params("QUJDREVGR0g=")).unwrap();
         let b = derive_master_key("pw", &params("QUJDREVGR0gA")).unwrap();
