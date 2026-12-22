@@ -1,9 +1,6 @@
 //! Pure filter-list helpers ported from `apps/desktop/src/main/filters.ts`.
 //! `is_public_https_url` shares the private-host guard with `doh`.
 
-use crate::doh::DOH_PROVIDERS;
-use crate::doh::resolve_doh_url;
-
 /// Private-host check shared with DoH — re-exported for parity testing.
 pub use crate::doh::is_private_host;
 
@@ -41,11 +38,10 @@ pub fn sanitize_list_id(id: &str) -> String {
 }
 
 /// Smoke-parity guard: the DoH registry must stay reachable through the
-/// filters surface (same shared helper). Keeps `DOH_PROVIDERS` referenced.
+/// filters surface (same shared helper).
 #[cfg(test)]
-#[allow(dead_code)]
 fn _doh_registry_reachable() -> bool {
-    DOH_PROVIDERS.iter().all(|p| resolve_doh_url(p.id).is_some())
+    crate::doh::DOH_PROVIDERS.iter().all(|p| crate::doh::resolve_doh_url(p.id).is_some())
 }
 
 #[cfg(test)]

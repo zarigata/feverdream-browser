@@ -9,6 +9,7 @@ pub mod doh;
 pub mod download;
 pub mod filters;
 pub mod scoring;
+pub mod shields;
 
 pub const EXTERNAL_PROTOCOLS: &[&str] = &[
     "mailto:", "tel:", "sms:", "magnet:", "webcal:", "irc:", "ircs:",
