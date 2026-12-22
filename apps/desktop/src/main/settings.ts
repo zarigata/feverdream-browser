@@ -78,8 +78,17 @@ function normalizeSettings(s: Partial<Settings>): Settings {
     themeId: mappedTheme,
     accentColor,
     // Bound custom CSS so a hostile/corrupt sync payload cannot ship a
-    // multi-megabyte stylesheet parsed on every theme change.
-    customCss: str(s.customCss, d.customCss).slice(0, 100_000),
+    // multi-megabyte stylesheet parsed on every theme change. Trim on a
+    // code-point boundary so the cap never leaves a lone UTF-16 surrogate
+    // (Rust `bound_custom_css` parity).
+    customCss: (() => {
+      const css = str(s.customCss, d.customCss);
+      if (css.length <= 100_000) return css;
+      const cut = css.slice(0, 100_000);
+      return cut.charCodeAt(cut.length - 1) >= 0xd800 && cut.charCodeAt(cut.length - 1) <= 0xdbff
+        ? cut.slice(0, -1)
+        : cut;
+    })(),
     density: enumStr(s.density, DENSITIES, d.density),
     tabLayout: enumStr(s.tabLayout, TAB_LAYOUTS, d.tabLayout),
     showBookmarksBar: bool(s.showBookmarksBar, d.showBookmarksBar),
