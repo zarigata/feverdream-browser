@@ -2,7 +2,8 @@
 //! app falls back to the TypeScript implementations when the addon is not
 //! built. Every function here is a pure pass-through of the Rust core.
 
-use feverdream_core::{address, data_keys, doh, scoring, Security};
+use feverdream_core::{address, crypto, data_keys, doh, scoring, Security};
+use napi::Result;
 use napi_derive::napi;
 
 #[napi]
@@ -48,4 +49,42 @@ pub fn sanitize_download_name(filename: String) -> String {
 #[napi]
 pub fn count_rules(text: String) -> u32 {
     feverdream_core::filters::count_rules(&text) as u32
+}
+
+#[napi]
+pub fn validate_kdf_params(
+    algorithm: String,
+    memory_kib: i64,
+    iterations: i64,
+    parallelism: i64,
+    hash_length: i64,
+    salt_b64: String,
+) -> Result<String> {
+    let params = crypto::KdfParams {
+        algorithm, memory_kib, iterations, parallelism, hash_length, salt_b64,
+    };
+    crypto::validate_kdf_params(&params).map(|()| "ok".into())
+        .map_err(|e| napi::Error::from_reason(e))
+}
+
+#[napi]
+pub fn base32_encode(hex: String) -> String {
+    crypto::base32_encode(&hex_decode(&hex))
+}
+
+#[napi]
+pub fn base32_decode(input: String) -> Result<String> {
+    crypto::base32_decode(&input)
+        .map(|bytes| hex_encode(&bytes))
+        .map_err(|e| napi::Error::from_reason(e))
+}
+
+fn hex_encode(bytes: &[u8]) -> String {
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+fn hex_decode(hex: &str) -> Vec<u8> {
+    (0..hex.len()).step_by(2)
+        .filter_map(|i| u8::from_str_radix(&hex[i..i + 2], 16).ok())
+        .collect()
 }
