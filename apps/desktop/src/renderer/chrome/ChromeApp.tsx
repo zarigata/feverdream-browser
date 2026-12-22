@@ -33,6 +33,7 @@ import { Favicon } from './Favicon';
 import { GroupBar } from './GroupBar';
 import { ToastStack, type ToastItem } from './ToastStack';
 import { PermissionPrompt } from './PermissionPrompt';
+import { dequeuePermission, enqueuePermission } from './permissionQueue';
 import { CommandPalette, type PaletteAction } from './CommandPalette';
 import { ThemePopover } from './ThemePopover';
 import { cx, displayUrl, fd, isMac, playSound, configureSounds, applyTheme } from '../lib/fd';
@@ -50,7 +51,8 @@ export function ChromeApp() {
   const [findQuery, setFindQuery] = useState('');
   const [findResult, setFindResult] = useState<{ matches: number; ordinal: number }>({ matches: 0, ordinal: 0 });
   const [toasts, setToasts] = useState<ToastItem[]>([]);
-  const [permission, setPermission] = useState<PermissionRequestPayload | null>(null);
+  const [permissions, setPermissions] = useState<PermissionRequestPayload[]>([]);
+  const permission = permissions[0] ?? null;
   const [update, setUpdate] = useState<UpdateStatus | null>(null);
   const [capture, setCapture] = useState<PasswordCapturedPayload | null>(null);
   const [bookmarks, setBookmarks] = useState<BookmarkT[]>([]);
@@ -91,7 +93,7 @@ export function ChromeApp() {
   }, [pushToast]);
 
   useEffect(() => {
-    return fd.permissions.onRequest((req) => setPermission(req));
+    return fd.permissions.onRequest((req) => setPermissions((q) => enqueuePermission(q, req)));
   }, []);
 
   useEffect(() => {
@@ -536,7 +538,7 @@ export function ChromeApp() {
         </div>
       )}
 
-      {permission && <PermissionPrompt request={permission} onDone={() => setPermission(null)} />}
+      {permission && <PermissionPrompt key={permission.id} request={permission} onDone={() => setPermissions((q) => dequeuePermission(q, permission.id))} />}
 
       {capture && (
         <div className="capture-bar" role="dialog" aria-label="Save password">
