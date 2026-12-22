@@ -332,6 +332,22 @@ mod tests {
     }
 
     #[test]
+    fn same_nonce_different_aad_or_plaintext_distinct_296() {
+        let e1 = seal_bytes(&KEY, b"same", "aad-a", &NONCE).unwrap();
+        let e2 = seal_bytes(&KEY, b"same", "aad-b", &NONCE).unwrap();
+        assert_eq!(e1.iv, e2.iv);
+        assert_ne!(e1.tag, e2.tag);
+        assert_ne!(e1.ct, e2.ct);
+        let e3 = seal_bytes(&KEY, b"diff", "aad-a", &NONCE).unwrap();
+        assert_ne!(e1.tag, e3.tag);
+        // Deterministic: identical (key, pt, aad, nonce) -> identical envelope.
+        assert_eq!(e1, seal_bytes(&KEY, b"same", "aad-a", &NONCE).unwrap());
+        // Each AAD opens only its own envelope.
+        assert!(open_bytes(&KEY, &e1, "aad-b").is_err());
+        assert!(open_bytes(&KEY, &e2, "aad-a").is_err());
+    }
+
+    #[test]
     fn seal_open_roundtrip() {
         let env = seal_bytes(&KEY, b"hello vault", "fd/v1:test", &NONCE).unwrap();
         assert_eq!(env.v, 1);
