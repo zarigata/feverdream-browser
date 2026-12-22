@@ -112,13 +112,13 @@ function validateManifest(raw: unknown): { ok: true; manifest: ModManifest } | {
   if (BUILTIN_MODS.some((b) => b.id === m.id)) {
     return { ok: false, error: `manifest.id "${m.id}" collides with a built-in mod` };
   }
-  if (typeof m.name !== 'string' || !m.name.trim() || m.name.length > 80) {
+  if (typeof m.name !== 'string' || !m.name.trim() || m.name.trim().length > 80) {
     return { ok: false, error: 'manifest.name is required (<= 80 chars)' };
   }
   if (typeof m.version !== 'string' || !VERSION_RE.test(m.version)) {
     return { ok: false, error: 'manifest.version must be semver-ish (e.g. 1.0.0)' };
   }
-  if (typeof m.author !== 'string' || !m.author.trim() || m.author.length > 80) {
+  if (typeof m.author !== 'string' || !m.author.trim() || m.author.trim().length > 80) {
     return { ok: false, error: 'manifest.author is required (<= 80 chars)' };
   }
   if (m.schemaVersion !== 1) {
@@ -255,7 +255,9 @@ function validateZipBuffer(buf: Buffer): { ok: true; mod: ValidatedMod } | { ok:
   } catch {
     return { ok: false, error: 'unable to read archive entries' };
   }
-  if (entries.length > MAX_ENTRIES) {
+  // Folder entries (written by Finder/Explorer zips) don't count as files, but the
+  // raw entry count is still bounded so a hostile archive can't make us scan forever.
+  if (entries.length > MAX_ENTRIES * 2 || entries.filter((e) => !e.isDirectory).length > MAX_ENTRIES) {
     return { ok: false, error: `too many files (max ${MAX_ENTRIES})` };
   }
 
