@@ -134,6 +134,21 @@ mod tests {
     }
 
     #[test]
+    fn private_prefix_neighbors_allowed() {
+        assert!(resolve_doh_url("https://192.169.0.1/").is_some()); // one above 192.168
+        assert!(resolve_doh_url("https://192.167.0.1/").is_some());
+        assert!(resolve_doh_url("https://128.0.0.1/").is_some()); // one above 127
+        assert!(resolve_doh_url("https://11.0.0.1/").is_some()); // one above 10
+        assert!(resolve_doh_url("https://1.0.0.1/").is_some()); // below 10, above 0
+        assert!(resolve_doh_url("https://169.253.0.1/").is_some()); // below link-local
+        assert!(resolve_doh_url("https://169.255.0.1/").is_some()); // above link-local
+        assert!(!is_private_host("localhost.evil.com")); // suffix only, not prefix
+        assert!(!is_private_host("notlocal")); // contains 'local' but no .local suffix
+        assert!(!is_private_host("LOCALHOST")); // case-sensitive: callers lowercase host first
+        assert!(is_private_host("localhost"));
+    }
+
+    #[test]
     fn doh_provider_id_round_trips_known_urls_only() {
         assert_eq!(doh_provider_id("cloudflare"), Some("cloudflare"));
         assert_eq!(doh_provider_id("https://cloudflare-dns.com/dns-query"), Some("cloudflare"));
