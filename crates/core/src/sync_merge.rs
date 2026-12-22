@@ -462,4 +462,33 @@ mod tests {
         let remote = vec![rec("bookmarks", "b1", 20, false, &[("a", 1)])];
         assert_eq!(merge_bundles(&local, &remote)[0].updated_at, 20);
     }
+
+    #[test]
+    fn seeded_concurrent_merges_are_commutative_and_idempotent() {
+        // Deterministic LCG (seed 42) generating concurrent edits on two devices.
+        let mut state: u64 = 42;
+        let mut next = || { state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407); ((state >> 33) as u32 % 1000) as i64 };
+        for _ in 0..30 {
+            let a_ts = 400 + next();
+            let b_ts = 400 + next();
+            let a = vec![rec("passwords", "r1", a_ts, false, &[("A", 2), ("B", 1)])];
+            let b = vec![rec("passwords", "r1", b_ts, false, &[("A", 1), ("B", 2)])];
+            let ab = merge_bundles(&a, &b);
+            let ba = merge_bundles(&b, &a);
+            assert_eq!(ab.len(), 2, "password conflicts keep both");
+            assert_eq!(ab, ba, "merge order must not matter");
+            assert_eq!(merge_bundles(&ab, &b), ab, "re-merging the remote is a no-op");
+            assert_eq!(merge_bundles(&ab, &a), ab, "re-merging the local is a no-op");
+        }
+        // Non-passwords: concurrent edits converge to exactly one winner, same either order.
+        for _ in 0..30 {
+            let a_ts = 400 + next();
+            let b_ts = 400 + next();
+            let a = vec![rec("bookmarks", "r1", a_ts, false, &[("A", 2), ("B", 1)])];
+            let b = vec![rec("bookmarks", "r1", b_ts, false, &[("A", 1), ("B", 2)])];
+            let ab = merge_bundles(&a, &b);
+            assert_eq!(ab.len(), 1);
+            assert_eq!(ab, merge_bundles(&b, &a));
+        }
+    }
 }
