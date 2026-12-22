@@ -144,6 +144,21 @@ mod tests {
     }
 
     #[test]
+    fn clamp_and_css_exact_boundaries_299() {
+        assert_eq!(clamp(Some(0.0), 0.0, 1.0, 0.5, false), 0.0); // at min
+        assert_eq!(clamp(Some(1.0), 0.0, 1.0, 0.5, false), 1.0); // at max
+        assert_eq!(clamp(Some(-0.0), 0.0, 1.0, 0.5, false), 0.0); // negative zero
+        assert_eq!(clamp(Some(44.0), 44.0, 80.0, 60.0, false), 44.0); // sidebar min
+        assert_eq!(clamp(Some(80.0), 44.0, 80.0, 60.0, false), 80.0); // sidebar max
+        assert_eq!(clamp(Some(43.999), 44.0, 80.0, 60.0, false), 44.0);
+        // CSS: exactly 100,000 UTF-16 units of BMP chars kept fully.
+        let input = "é".repeat(100_000);
+        assert_eq!(bound_custom_css(&input).chars().count(), 100_000);
+        let input = "é".repeat(100_001);
+        assert_eq!(bound_custom_css(&input).chars().count(), 100_000);
+    }
+
+    #[test]
     fn css_bound_respects_surrogate_pair_boundary() {
         // 99,999 ASCII chars + one emoji (2 UTF-16 units) = 100,001 units:
         // the emoji must be dropped entirely, not split.
