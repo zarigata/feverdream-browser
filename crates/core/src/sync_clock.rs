@@ -121,7 +121,6 @@ mod tests {
     }
 
     #[test]
-    #[test]
     fn bump_and_set_boundaries() {
         // amount -1, 0, +1: bump always increases by at least 1
         assert_eq!(bump_clock(&vv(&[("dev", 5)]), "dev", -1), vv(&[("dev", 6)]));
@@ -234,6 +233,36 @@ mod tests {
         assert_eq!(merge_clocks(&clock_fwd, &clock_fwd), clock_fwd);
         assert!(dominates(&clock_fwd, &left));
         assert!(dominates(&clock_fwd, &right));
+    }
+
+    #[test]
+    fn bump_split_permutation_converges_seed292() {
+        // Same total increments, split differently (2+1 vs 3, order
+        // permuted): final clock must be identical.
+        let mut a = vv(&[]);
+        a = bump_clock(&a, "dev", 2); a = bump_clock(&a, "dev", 1);
+        let mut b = vv(&[]);
+        b = bump_clock(&b, "dev", 3);
+        assert_eq!(a, b);
+        // Interleaved devices, seed 292 LCG.
+        let mut state: u64 = 292;
+        let mut next = move || {
+            state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            ((state >> 33) as u32 % 4) as usize
+        };
+        let devices = ["A", "B", "C", "D"];
+        let mut fwd = vv(&[]);
+        let mut rev = vv(&[]);
+        let mut seq = Vec::new();
+        for _ in 0..24 { seq.push(devices[next()]); }
+        for d in &seq { fwd = increment_clock(&fwd, d); }
+        for d in seq.iter().rev() { rev = increment_clock(&rev, d); }
+        assert_eq!(fwd, rev);
+        // Compare symmetry: swapping arguments flips After/Before, keeps Concurrent/Equal.
+        assert_eq!(compare_clocks(&fwd, &rev), ClockRelation::Equal);
+        let less = vv(&[("A", 1)]);
+        assert_eq!(compare_clocks(&less, &fwd), ClockRelation::Before);
+        assert_eq!(compare_clocks(&fwd, &less), ClockRelation::After);
     }
 
     #[test]
