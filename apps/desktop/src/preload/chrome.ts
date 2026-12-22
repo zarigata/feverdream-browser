@@ -76,6 +76,7 @@ const api = {
     openPath: (path: string) => invoke<string>(IPC.appOpenPath, path),
     showItemInFolder: (path: string) => invoke<void>(IPC.appShowItemInFolder, path),
     quit: () => invoke<void>(IPC.appQuit),
+    relaunch: () => invoke<void>(IPC.appRelaunch),
     reload: () => invoke<void>(IPC.appReload),
     checkUpdate: () => invoke<void>(IPC.appCheckUpdate),
     installUpdate: () => invoke<void>(IPC.appInstallUpdate),

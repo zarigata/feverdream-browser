@@ -38,6 +38,7 @@ export const IPC = {
   appOpenPath: 'app:open-path',
   appShowItemInFolder: 'app:show-item-in-folder',
   appQuit: 'app:quit',
+  appRelaunch: 'app:relaunch',
   appReload: 'app:reload',
   appCheckUpdate: 'app:check-update',
   appInstallUpdate: 'app:install-update',
@@ -330,6 +331,7 @@ export interface FeverDreamAPI {
     openPath(path: string): Promise<string>;
     showItemInFolder(path: string): Promise<void>;
     quit(): Promise<void>;
+    relaunch(): Promise<void>;
     reload(): Promise<void>;
     checkUpdate(): Promise<void>;
     installUpdate(): Promise<void>;

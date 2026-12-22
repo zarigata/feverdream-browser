@@ -37,6 +37,7 @@ import { configureSessionHardening, wirePermissionPrompts } from './security';
 import { createPendingRegistry } from './permissions-pending';
 import { APP_ID, APP_NAME, APP_URL, DEFAULT_SETTINGS, INTERNAL_PAGE_URLS } from '../shared/defaults';
 import { resolveDohUrl } from '../shared/doh';
+import { parseLocalDnsRules, toHostResolverRules } from '../shared/local-dns';
 import { IPC } from '../shared/ipc';
 import type { AppContext } from './contracts';
 import type { EngineInfo, ShieldCounters } from '../shared/types';
@@ -89,26 +90,53 @@ function applyPreReadySwitches(): void {
 }
 
 // Read settings early (before app ready) so DoH + theme can be applied.
-function readEarlySettings(): { dohEnabled: boolean; dohProvider: string; forceDark: boolean; language: string } {
+interface EarlySettings {
+  dohEnabled: boolean;
+  dohProvider: string;
+  dohStrict: boolean;
+  localDnsEnabled: boolean;
+  localDnsRules: string;
+  forceDark: boolean;
+  language: string;
+}
+
+function readEarlySettings(): EarlySettings {
+  const d = DEFAULT_SETTINGS;
+  const fallback: EarlySettings = {
+    dohEnabled: d.dohEnabled, dohProvider: d.dohProvider, dohStrict: d.dohStrict,
+    localDnsEnabled: d.localDnsEnabled, localDnsRules: d.localDnsRules, forceDark: false, language: d.language,
+  };
   try {
     const userData = process.env.FEVERDREAM_USER_DATA || app.getPath('userData');
     const file = path.join(userData, 'settings.json');
     if (fs.existsSync(file)) {
       const raw = JSON.parse(fs.readFileSync(file, 'utf8')) as Partial<typeof DEFAULT_SETTINGS>;
       return {
-        dohEnabled: raw.dohEnabled ?? DEFAULT_SETTINGS.dohEnabled,
-        dohProvider: raw.dohProvider ?? DEFAULT_SETTINGS.dohProvider,
+        dohEnabled: raw.dohEnabled ?? d.dohEnabled,
+        dohProvider: raw.dohProvider ?? d.dohProvider,
+        dohStrict: raw.dohStrict === true,
+        localDnsEnabled: raw.localDnsEnabled === true,
+        localDnsRules: typeof raw.localDnsRules === 'string' ? raw.localDnsRules : '',
         forceDark: raw.forceDark ?? false,
-        language: raw.language ?? DEFAULT_SETTINGS.language,
+        language: raw.language ?? d.language,
       };
     }
   } catch {
     /* ignore */
   }
-  return { dohEnabled: DEFAULT_SETTINGS.dohEnabled, dohProvider: DEFAULT_SETTINGS.dohProvider, forceDark: false, language: DEFAULT_SETTINGS.language };
+  return fallback;
 }
 
-function applyDoh(settings: { dohEnabled: boolean; dohProvider: string }): void {
+// Chromium reads host resolver rules once at startup, so edits apply on relaunch.
+function applyLocalDns(settings: EarlySettings): void {
+  if (!settings.localDnsEnabled) return;
+  const { rules, errors } = parseLocalDnsRules(settings.localDnsRules);
+  if (errors.length) log.warn(`local DNS: ${errors.length} invalid rule line(s) skipped`);
+  const switchValue = toHostResolverRules(rules);
+  if (switchValue) app.commandLine.appendSwitch('host-resolver-rules', switchValue);
+}
+
+function applyDoh(settings: { dohEnabled: boolean; dohProvider: string; dohStrict: boolean }): void {
   try {
     if (!settings.dohEnabled) {
       app.configureHostResolver({ secureDnsMode: 'off' });
@@ -117,7 +145,7 @@ function applyDoh(settings: { dohEnabled: boolean; dohProvider: string }): void 
     const url = resolveDohUrl(settings.dohProvider);
     if (!url) return;
     app.configureHostResolver({
-      secureDnsMode: 'automatic',
+      secureDnsMode: settings.dohStrict ? 'secure' : 'automatic',
       secureDnsServers: [url],
     });
   } catch (err) {
@@ -128,6 +156,7 @@ function applyDoh(settings: { dohEnabled: boolean; dohProvider: string }): void 
 // Must be called before app ready.
 applyPreReadySwitches();
 const early = readEarlySettings();
+applyLocalDns(early);
 app.whenReady().then(() => applyDoh(early)).catch(() => undefined);
 
 /* ------------------------------------------------------------------------ */
@@ -418,6 +447,12 @@ async function boot(): Promise<void> {
       windows?.saveSession();
       app.quit();
     },
+    appRelaunch: () => {
+      windows?.setQuitting(true);
+      windows?.saveSession();
+      app.relaunch();
+      app.quit();
+    },
     appReload: () => {
       for (const w of context.windows.list()) context.windows.getWebContents(w.id)?.reload();
     },
@@ -447,7 +482,7 @@ async function boot(): Promise<void> {
     if (next.sidebarVisible !== previous.sidebarVisible || next.showBookmarksBar !== previous.showBookmarksBar || next.density !== previous.density || next.tabLayout !== previous.tabLayout) {
       for (const w of context.windows.list()) context.windows.applyLayout(w.id);
     }
-    if (next.dohEnabled !== previous.dohEnabled || next.dohProvider !== previous.dohProvider) {
+    if (next.dohEnabled !== previous.dohEnabled || next.dohProvider !== previous.dohProvider || next.dohStrict !== previous.dohStrict) {
       applyDoh(next);
     }
   });

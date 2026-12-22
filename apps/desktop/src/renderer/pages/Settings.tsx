@@ -20,6 +20,7 @@ import type { ClearBrowsingDataOptions, FilterList, Settings } from '@shared/typ
 import { fd } from '../lib/fd';
 import { THEMES, resolveThemeId, themeDef } from '../lib/themes';
 import { DOH_PROVIDERS, resolveDohUrl } from '@shared/doh';
+import { parseLocalDnsRules } from '@shared/local-dns';
 import { BackForward, InlineToast, useInlineToast } from './shared';
 
 type TabId = 'appearance' | 'privacy' | 'shields' | 'passwords' | 'sync' | 'search' | 'downloads' | 'performance' | 'advanced' | 'about';
@@ -425,6 +426,73 @@ function PrivacySection({ s, update, show }: { s: Settings; update: (p: Partial<
               onChange={(v) => void update({ dohProvider: v })}
               options={DOH_PROVIDERS.map((p) => ({ value: p.url, label: p.label }))}
             />
+          </Row>
+        )}
+        {s.dohEnabled && (
+          <Row label="Strict mode" desc="Never fall back to your system or ISP resolver. Sites fail to load if the provider is unreachable.">
+            <Switch on={s.dohStrict} onChange={(v) => void update({ dohStrict: v })} />
+          </Row>
+        )}
+      </div>
+
+      <LocalDnsCard s={s} update={update} />
+    </>
+  );
+}
+
+function LocalDnsCard({ s, update }: { s: Settings; update: (p: Partial<Settings>) => Promise<void> }) {
+  const [draft, setDraft] = useState(s.localDnsRules);
+  const [applied, setApplied] = useState({ enabled: s.localDnsEnabled, rules: s.localDnsRules });
+  useEffect(() => setDraft(s.localDnsRules), [s.localDnsRules]);
+  const parsed = useMemo(() => parseLocalDnsRules(draft), [draft]);
+  const dirty = draft !== s.localDnsRules;
+  const needsRestart = applied.enabled !== s.localDnsEnabled || (s.localDnsEnabled && applied.rules !== s.localDnsRules);
+  const blocked = parsed.rules.filter((r) => r.target === null).length;
+
+  return (
+    <>
+      <div className="section-title">Local DNS</div>
+      <div className="card">
+        <Row label="Use built-in DNS rules" desc="Answer lookups inside FeverDream before any outside resolver: block domains or pin them to your own addresses.">
+          <Switch on={s.localDnsEnabled} onChange={(v) => void update({ localDnsEnabled: v })} />
+        </Row>
+        {s.localDnsEnabled && (
+          <div className="field">
+            <label>Rules (hosts-file format)</label>
+            <textarea
+              className="input mono"
+              rows={8}
+              spellCheck={false}
+              placeholder={'# block a domain and its subdomains\nblock *.tracker.example\n0.0.0.0 ads.example.com\n# pin a name to your own server\n192.168.1.10 nas.home'}
+              value={draft}
+              onChange={(e) => setDraft(e.target.value)}
+            />
+            <div className="faint" style={{ fontSize: 12 }}>
+              {parsed.rules.length} rule{parsed.rules.length === 1 ? '' : 's'} ({blocked} blocked, {parsed.rules.length - blocked} mapped)
+              {parsed.errors.length > 0 && ` · ${parsed.errors.length} skipped`}
+            </div>
+            {parsed.errors.slice(0, 5).map((e) => (
+              <div key={`${e.line}-${e.reason}`} className="faint" style={{ fontSize: 12, color: 'var(--fd-danger, #ff6b6b)' }}>
+                Line {e.line}: {e.reason}
+              </div>
+            ))}
+            <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
+              <button className="btn sm primary" disabled={!dirty} onClick={() => void update({ localDnsRules: draft })}>Save rules</button>
+              <button className="btn sm ghost" disabled={!dirty} onClick={() => setDraft(s.localDnsRules)}>Discard</button>
+            </div>
+          </div>
+        )}
+        {needsRestart && (
+          <Row label="Restart required" desc="DNS rules are loaded when FeverDream starts.">
+            <button
+              className="btn sm primary"
+              onClick={() => {
+                setApplied({ enabled: s.localDnsEnabled, rules: s.localDnsRules });
+                void fd.app.relaunch();
+              }}
+            >
+              Restart now
+            </button>
           </Row>
         )}
       </div>

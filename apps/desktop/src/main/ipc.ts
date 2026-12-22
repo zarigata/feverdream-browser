@@ -59,6 +59,7 @@ export interface IpcDeps {
   checkForUpdates?: () => Promise<void>;
   installUpdate?: () => void;
   appQuit: () => void;
+  appRelaunch: () => void;
   appReload: () => void;
 }
 
@@ -116,6 +117,7 @@ export function registerIpcHandlers(deps: IpcDeps): void {
     shell.showItemInFolder(ensureString(p, 'path'));
   });
   handle(IPC.appQuit, () => deps.appQuit());
+  handle(IPC.appRelaunch, () => deps.appRelaunch());
   handle(IPC.appReload, () => deps.appReload());
   handle(IPC.appCheckUpdate, async () => {
     await deps.checkForUpdates?.();

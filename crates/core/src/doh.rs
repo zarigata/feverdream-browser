@@ -14,6 +14,11 @@ pub const DOH_PROVIDERS: &[DohProvider] = &[
     DohProvider { id: "cloudflare", label: "Cloudflare (1.1.1.1)", url: "https://cloudflare-dns.com/dns-query" },
     DohProvider { id: "quad9", label: "Quad9", url: "https://dns.quad9.net/dns-query" },
     DohProvider { id: "google", label: "Google Public DNS", url: "https://dns.google/dns-query" },
+    DohProvider { id: "quad9-unfiltered", label: "Quad9 (no filtering)", url: "https://dns10.quad9.net/dns-query" },
+    DohProvider { id: "adguard", label: "AdGuard (blocks ads & trackers)", url: "https://dns.adguard-dns.com/dns-query" },
+    DohProvider { id: "adguard-unfiltered", label: "AdGuard (no filtering)", url: "https://unfiltered.adguard-dns.com/dns-query" },
+    DohProvider { id: "controld", label: "Control D (no logs)", url: "https://freedns.controld.com/p0" },
+    DohProvider { id: "controld-ads", label: "Control D (blocks ads & trackers)", url: "https://freedns.controld.com/p2" },
 ];
 
 pub fn is_private_host(host: &str) -> bool {

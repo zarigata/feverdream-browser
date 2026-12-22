@@ -284,6 +284,11 @@ export interface Settings {
   httpsFirst: boolean;
   dohEnabled: boolean;
   dohProvider: string;
+  /** DoH only: never fall back to the system (ISP) resolver. */
+  dohStrict: boolean;
+  /** Built-in hosts rules (see shared/local-dns.ts); applied at launch. */
+  localDnsEnabled: boolean;
+  localDnsRules: string;
   blockThirdPartyCookies: boolean;
   referrerTrimming: boolean;
   fingerprintNoise: boolean;
