@@ -719,6 +719,12 @@ async function applySettingsPatch(ctx: AppContext, patch: Partial<Settings>): Pr
   return next;
 }
 
+/** Settings replaced by sync: same layout refresh and UI delivery as a local change. */
+export function afterSyncedSettings(ctx: AppContext): void {
+  for (const w of ctx.windows.list()) ctx.windows.applyLayout(w.id);
+  ctx.windows.broadcast(IPC.settingsChanged, ctx.settings.get(), { includeTabs: true });
+}
+
 /** Side effects shared by settings.set (patch) and settings.reset (all fields). */
 async function afterSettingsChanged(ctx: AppContext, before: Settings, next: Settings): Promise<void> {
   // Side effects.

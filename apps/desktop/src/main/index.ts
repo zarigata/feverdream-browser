@@ -31,7 +31,7 @@ import { ControlService } from './control';
 import { VaultServiceImpl } from './vault';
 import { SyncServiceImpl } from './sync';
 import { DownloadManager } from './downloads-manager';
-import { registerIpcHandlers } from './ipc';
+import { afterSyncedSettings, registerIpcHandlers } from './ipc';
 import { ExtensionsService } from './extensions';
 import { registerContentBridge, AutofillCache } from './content-bridge';
 import { configureSessionHardening, wirePermissionPrompts } from './security';
@@ -276,7 +276,7 @@ async function boot(): Promise<void> {
       try {
         if (collection === 'bookmarks') context.windows?.broadcast(IPC.bookmarksChanged, context.bookmarks.list());
         if (collection === 'history') context.windows?.broadcast(IPC.historyChanged, null);
-        if (collection === 'settings') context.windows?.broadcast(IPC.settingsChanged, context.settings.get(), { includeTabs: true });
+        if (collection === 'settings' && context.windows) afterSyncedSettings(context);
         if (collection === 'passwords') context.windows?.broadcast(IPC.vaultChanged, context.vault.status());
         autofill.scheduleRefresh();
       } catch (err) {
