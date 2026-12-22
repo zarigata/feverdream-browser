@@ -490,6 +490,33 @@ export class VaultServiceImpl implements VaultServiceContract {
     }
   }
 
+  /**
+   * Derive a master key, preferring the Rust Argon2id implementation.
+   * Falls back to the async TS implementation if the native addon is
+   * unavailable or errors. Both call sites are already async, so the
+   * blocking native call matches existing behavior.
+   */
+  private async deriveMasterKeyRustFirst(password: string, kdf: ReturnType<typeof makeKdfParams>): Promise<Buffer> {
+    const core = rustCore();
+    if (core) {
+      try {
+        const hex = core.deriveMasterKey(
+          password,
+          kdf.algorithm,
+          kdf.memoryKiB,
+          kdf.iterations,
+          kdf.parallelism,
+          kdf.hashLength,
+          kdf.salt,
+        );
+        return Buffer.from(hex, 'hex');
+      } catch (err) {
+        console.warn('[vault] rust deriveMasterKey failed, falling back to TS:', (err as Error).message);
+      }
+    }
+    return deriveMasterKey(password, kdf);
+  }
+
   async recover(recoveryCode: string, newPassword: string): Promise<void> {
     const meta = this.meta ?? this.loadMeta();
     if (!meta) throw new Error('Vault is not initialized');
@@ -499,7 +526,7 @@ export class VaultServiceImpl implements VaultServiceContract {
     parseRecoveryCode(recoveryCode);
     const vek = await unwrapVekWithRecovery(recoveryCode, meta.recovery, meta.vaultId);
     const kdf = makeKdfParams();
-    const masterKey = await deriveMasterKey(newPassword, kdf);
+    const masterKey = await this.deriveMasterKeyRustFirst(newPassword, kdf);
     try {
       const wrappedVek = wrapVek(vek, masterKey, meta.vaultId, kdf);
       const authProof = deriveAuthProof(masterKey, meta.vaultId);
@@ -534,7 +561,7 @@ export class VaultServiceImpl implements VaultServiceContract {
     zeroize(masterKey);
     try {
       const kdf = makeKdfParams();
-      const newMasterKey = await deriveMasterKey(next, kdf);
+      const newMasterKey = await this.deriveMasterKeyRustFirst(next, kdf);
       try {
         const wrappedVek = wrapVek(vek, newMasterKey, meta.vaultId, kdf);
         const authProof = deriveAuthProof(newMasterKey, meta.vaultId);
