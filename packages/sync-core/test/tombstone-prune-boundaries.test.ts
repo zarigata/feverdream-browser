@@ -34,6 +34,39 @@ describe('pruneTombstones retention boundaries', () => {
   });
 });
 
+describe('seeded event-order convergence', () => {
+  it('add/delete/re-add in different orders converge after merge + prune', () => {
+    // Fixed-seed LCG (7) picks a final deleted/live outcome per record and
+    // an intermediate history; both sequences end at the same final record.
+    let state = 7n;
+    const next = (): number => {
+      state = (state * 6364136223846793005n + 1442695040888963407n) & ((1n << 64n) - 1n);
+      return Number(state >> 33n) % 1000;
+    };
+    for (let trial = 0; trial < 10; trial++) {
+      const finalDeleted = next() % 2 === 0;
+      const finalTs = 1000 + next();
+      // Sequence A: live add (clock A:1), then final state (clock A:2).
+      const a1 = rec('bookmarks', 'r1', 1, 100, 'ct', { A: 1 });
+      const a2 = rec('bookmarks', 'r1', 2, finalTs, finalDeleted ? '' : 'ct2', { A: 2 }, finalDeleted);
+      // Sequence B: final state arrives first, then the older live add.
+      const { merged: mA } = mergeBundleIntoLocal([a1], bundle([a2]), 'A');
+      const { merged: mB } = mergeBundleIntoLocal([a2], bundle([a1]), 'A');
+      expect(mA).toHaveLength(1);
+      expect(mB).toHaveLength(1);
+      expect(mA[0]!.deleted, `trial ${trial}`).toBe(finalDeleted);
+      expect(mB[0]!.deleted, `trial ${trial}`).toBe(finalDeleted);
+      expect(mA[0]!.updatedAt).toBe(finalTs);
+      expect(mB[0]!.updatedAt).toBe(finalTs);
+      // Pruning at a cutoff past the final timestamp drops only deleted finals.
+      const keptA = pruneTombstones(mA, finalTs + TOMBSTONE_RETENTION_MS + 1);
+      const keptB = pruneTombstones(mB, finalTs + TOMBSTONE_RETENTION_MS + 1);
+      expect(keptA).toHaveLength(finalDeleted ? 0 : 1);
+      expect(keptB).toHaveLength(finalDeleted ? 0 : 1);
+    }
+  });
+});
+
 describe('tombstone-only bundle merge', () => {
   it('remote tombstone dominates an older local live record in both directions', () => {
     const local = [rec('bookmarks', 'r1', 1, 100, 'ct-live', { A: 1 })];
