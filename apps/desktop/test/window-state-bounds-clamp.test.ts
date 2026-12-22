@@ -36,6 +36,35 @@ describe('PersistedWindowState bounds (StateFile + initialBounds clamp)', () => 
     expect(clampBounds({ width: 1921, height: 1081 })).toEqual({ width: 1920, height: 1080 }); // +1 over cap
   });
 
+  it('x/y visibility: 120px horizontal / 80px vertical margin thresholds at -1/0/+1', () => {
+    // Replica of windows.ts:110-116. A display workArea at the origin.
+    const displays = [{ workArea: { x: 0, y: 0, width: 1920, height: 1080 } }];
+    const visible = (x: number, y: number) =>
+      displays.some((d) => {
+        const a = d.workArea;
+        return x + 120 > a.x && x < a.x + a.width - 120 && y + 80 > a.y && y < a.y + a.height - 80;
+      });
+    // Left edge: x + 120 > 0  =>  x > -120.  -119 passes, -120 fails.
+    expect(visible(-119, 0)).toBe(true);
+    expect(visible(-120, 0)).toBe(false); // exactly -120: not > 0
+    expect(visible(-121, 0)).toBe(false);
+    // Right edge: x < 1920 - 120 = 1800.  1799 passes, 1800 fails.
+    expect(visible(1799, 0)).toBe(true);
+    expect(visible(1800, 0)).toBe(false);
+    expect(visible(1801, 0)).toBe(false);
+    // Top edge: y + 80 > 0  =>  y > -80.  -79 passes, -80 fails.
+    expect(visible(0, -79)).toBe(true);
+    expect(visible(0, -80)).toBe(false);
+    expect(visible(0, -81)).toBe(false);
+    // Bottom edge: y < 1080 - 80 = 1000.  999 passes, 1000 fails.
+    expect(visible(0, 999)).toBe(true);
+    expect(visible(0, 1000)).toBe(false);
+    expect(visible(0, 1001)).toBe(false);
+    // Well inside, and far outside on both axes.
+    expect(visible(100, 100)).toBe(true);
+    expect(visible(99999, 99999)).toBe(false);
+  });
+
   it('corrupt window-state file falls back to defaults, then clamps cleanly', () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fd-ws-'));
     const p = path.join(dir, 'window-state.json');
