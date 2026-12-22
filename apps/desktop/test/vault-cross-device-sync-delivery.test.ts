@@ -87,10 +87,10 @@ describe('vault cross-device sync delivery (shared vault meta)', () => {
     await vaultB.init();
     await expect(vaultB.unlock('device-b-password')).rejects.toThrow(/invalid master password/i);
     expect(vaultB.status().unlocked).toBe(false);
-    // Sync rows land but the vault never unlocks, so nothing is readable.
+    // Sync rows land but the vault never unlocks, so reads throw.
     vaultB.applyPasswordSync(rows);
     expect(exportRows(ctxB)).toHaveLength(1);
-    await expect(vaultB.getEntry(entry.id)).resolves.toBeNull();
+    await expect(vaultB.getEntry(entry.id)).rejects.toThrow(/vault locked/i);
   });
 
   it('deletion propagates: deleted row applied to B hides the entry', async () => {
