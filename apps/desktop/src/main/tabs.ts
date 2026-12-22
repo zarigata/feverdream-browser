@@ -504,9 +504,8 @@ export class TabManager implements TabManagerContract {
   async closeOthers(tabId: string): Promise<void> {
     const tab = this.tabs.get(tabId);
     if (!tab) return;
-    const others = this.getWindowTabs(tab.windowId).filter((t) => t.id !== tabId);
-    for (const other of others) await this.close(other.id);
-    await this.activate(tabId, tab.windowId);
+    const ids = this.order.get(tab.windowId) ?? [];
+    await this.closeBulk(tab.windowId, tabId, ids.filter((id) => id !== tabId), true);
   }
 
   async closeToRight(tabId: string): Promise<void> {
@@ -515,7 +514,16 @@ export class TabManager implements TabManagerContract {
     const ids = this.order.get(tab.windowId) ?? [];
     const idx = ids.indexOf(tabId);
     if (idx < 0) return;
-    for (const id of ids.slice(idx + 1)) await this.close(id);
+    await this.closeBulk(tab.windowId, tabId, ids.slice(idx + 1), false);
+  }
+
+  /** Bulk closes skip pinned tabs and move focus to the anchor first, so
+   *  closing never activates (and wakes) a tab that is about to close. */
+  private async closeBulk(windowId: string, anchor: string, candidates: string[], focusAnchor: boolean): Promise<void> {
+    const doomed = candidates.filter((id) => !this.tabs.get(id)?.isPinned);
+    const active = this.activeTab.get(windowId);
+    if (focusAnchor || (active && doomed.includes(active))) await this.activate(anchor, windowId);
+    for (const id of doomed) await this.close(id);
   }
 
   async setGroup(tabId: string, groupId: string | null): Promise<void> {
