@@ -561,18 +561,44 @@ export class ModsService implements ModsServiceContract {
   /* Install / uninstall                                                 */
   /* ------------------------------------------------------------------ */
 
+  /** Moves a dir into tmp/ (cleared by init) so a half-finished delete never
+   *  leaves something under modsDir that an index rebuild would revive. */
+  private discardDir(dir: string): void {
+    if (!fs.existsSync(dir)) return;
+    const trash = path.join(this.modsDir, 'tmp', `trash-${randomUUID()}`);
+    try {
+      fs.renameSync(dir, trash);
+    } catch {
+      fs.rmSync(dir, { recursive: true, force: true });
+      return;
+    }
+    try {
+      fs.rmSync(trash, { recursive: true, force: true });
+    } catch {
+      /* swept by the next init() */
+    }
+  }
+
   private extractToDir(id: string, entries: ValidatedEntry[]): string {
     const target = path.join(this.modsDir, id);
-    const resolvedTarget = path.resolve(target);
-    fs.rmSync(target, { recursive: true, force: true });
-    fs.mkdirSync(resolvedTarget, { recursive: true });
-    for (const entry of entries) {
-      const dest = path.resolve(resolvedTarget, entry.name);
-      if (dest !== resolvedTarget && !dest.startsWith(resolvedTarget + path.sep)) {
-        throw new Error(`refusing to write outside mod dir: ${entry.name}`);
+    // Extract into tmp/ and swap in only when complete: an interrupted install or
+    // upgrade must leave the previous version (or nothing) under modsDir.
+    const staging = path.resolve(this.modsDir, 'tmp', `install-${randomUUID()}`);
+    fs.mkdirSync(staging, { recursive: true });
+    try {
+      for (const entry of entries) {
+        const dest = path.resolve(staging, entry.name);
+        if (dest !== staging && !dest.startsWith(staging + path.sep)) {
+          throw new Error(`refusing to write outside mod dir: ${entry.name}`);
+        }
+        fs.mkdirSync(path.dirname(dest), { recursive: true });
+        fs.writeFileSync(dest, entry.data);
       }
-      fs.mkdirSync(path.dirname(dest), { recursive: true });
-      fs.writeFileSync(dest, entry.data);
+      this.discardDir(target);
+      fs.renameSync(staging, target);
+    } catch (err) {
+      fs.rmSync(staging, { recursive: true, force: true });
+      throw err;
     }
     return target;
   }
@@ -700,15 +726,15 @@ export class ModsService implements ModsServiceContract {
     if (typeof id !== 'string' || !ID_RE.test(id)) return;
     if (BUILTIN_MODS.some((m) => m.id === id)) return;
     this.loadIndex();
+    try {
+      this.discardDir(path.join(this.modsDir, id));
+    } catch {
+      /* ignore */
+    }
     const idx = this.index.findIndex((m) => m.manifest.id === id);
     if (idx >= 0) {
       this.index.splice(idx, 1);
       this.saveIndex();
-    }
-    try {
-      fs.rmSync(path.join(this.modsDir, id), { recursive: true, force: true });
-    } catch {
-      /* ignore */
     }
     if (this.ctx.settings?.get?.().activeModId === id) {
       this.ctx.settings.set({ activeModId: null });
