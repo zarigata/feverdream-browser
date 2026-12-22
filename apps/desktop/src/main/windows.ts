@@ -285,34 +285,40 @@ export class WindowManager implements WindowManagerContract {
       this.syncWindowState(id);
     });
     base.on('blur', () => this.syncWindowState(id));
-    base.on('closed', () => {
-      if (rec.boundsTimer) clearTimeout(rec.boundsTimer);
-      this.records.delete(id);
-      if (this.focusedWindowId === id) this.focusedWindowId = [...this.records.keys()][0] ?? null;
-      this.ctx.tabs.onWindowClosed(id);
-      this.ctx.sidebar.onWindowClosed(id);
-      this.ctx.miniPlayer.onWindowClosed(id);
-      // BaseWindow does NOT destroy child WebContentsView webContents when it
-      // closes. Close chrome/rail/sidebar explicitly or their renderer
-      // processes (and private partitions, which stay alive with them) leak
-      // on every closed window.
-      for (const view of [rec.chromeView, rec.railView, rec.sidebarView]) {
-        try {
-          if (!view.webContents.isDestroyed()) view.webContents.close();
-        } catch {
-          /* ignore */
-        }
+    base.on('closed', () => this.handleWindowClosed(id, rec));
+  }
+
+  private handleWindowClosed(id: string, rec: BrowserWindowRecord): void {
+    // Closing the last normal window quits on Windows/Linux; by before-quit
+    // its tabs are gone, so capture the session while they still exist.
+    const lastNormal = !rec.private && ![...this.records.values()].some((r) => r !== rec && !r.private && !r.base.isDestroyed());
+    if (lastNormal && !this.isQuitting) this.persistSession(id);
+    if (rec.boundsTimer) clearTimeout(rec.boundsTimer);
+    this.records.delete(id);
+    if (this.focusedWindowId === id) this.focusedWindowId = [...this.records.keys()][0] ?? null;
+    this.ctx.tabs.onWindowClosed(id);
+    this.ctx.sidebar.onWindowClosed(id);
+    this.ctx.miniPlayer.onWindowClosed(id);
+    // BaseWindow does NOT destroy child WebContentsView webContents when it
+    // closes. Close chrome/rail/sidebar explicitly or their renderer
+    // processes (and private partitions, which stay alive with them) leak
+    // on every closed window.
+    for (const view of [rec.chromeView, rec.railView, rec.sidebarView]) {
+      try {
+        if (!view.webContents.isDestroyed()) view.webContents.close();
+      } catch {
+        /* ignore */
       }
-      if (rec.private) {
-        try {
-          void session.fromPartition(rec.partition).clearStorageData().catch(() => undefined);
-        } catch {
-          /* ignore */
-        }
+    }
+    if (rec.private) {
+      try {
+        void session.fromPartition(rec.partition).clearStorageData().catch(() => undefined);
+      } catch {
+        /* ignore */
       }
-      this.ctx.bus.emit('window:closed', { windowId: id });
-      log.debug('window closed', id);
-    });
+    }
+    this.ctx.bus.emit('window:closed', { windowId: id });
+    log.debug('window closed', id);
   }
 
   private schedulePersistBounds(rec: BrowserWindowRecord): void {
@@ -667,7 +673,15 @@ export class WindowManager implements WindowManagerContract {
       const normalWindows = [...this.records.values()].filter((r) => !r.private && !r.base.isDestroyed());
       const target = focused && !focused.private ? focused : normalWindows[normalWindows.length - 1];
       if (!target) return;
-      const rows = this.tabManager.captureState(target.id);
+      this.persistSession(target.id);
+    } catch (err) {
+      log.warn('saveSession failed', (err as Error).message);
+    }
+  }
+
+  private persistSession(windowId: string): void {
+    try {
+      const rows = this.tabManager.captureState(windowId);
       // Atomic: a crash between DELETE and INSERT would otherwise lose the
       // whole restorable session.
       this.ctx.db.tx(() => {
