@@ -244,27 +244,30 @@ export function mergeBundles(local: SyncRecord[], remote: SyncRecord[]): SyncRec
     out.push(winner);
     if (winner.collection === 'passwords' && !winner.deleted) {
       const wLatest = latestDeviceEntry(winner.clock);
-      for (const r of group) {
-        if (r === winner || r.deleted) continue;
-        // Any non-winner password from a different device is preserved, even
-        // if a third record dominates both: dropping it here would make the
-        // result depend on merge grouping (associativity). Records already
-        // carrying a conflict suffix are already preserved — re-copying them
-        // would duplicate the row.
-        if (r.recordId.includes('-conflict-')) continue;
-        // Only a record concurrent with the winner is a competing edit.
-        // A record dominated by another group member was superseded before
-        // the winner existed — copying it duplicates an already-replaced
-        // edit on every device (regression: two conflict copies).
-        if (compareClocks(r.clock, winner.clock) === 'before') continue;
-        if (latestDeviceEntry(r.clock).deviceId !== wLatest.deviceId) {
-          const copy = conflictCopy(r);
-          // An identical conflict copy may already exist as its own key
-          // (re-merge of a previous merge result): do not emit it twice.
-          if (!existingConflicts.has(recordKey(copy))) {
-            out.push(copy);
-          }
+      // Distinct losers can map to the same conflict suffix when their
+      // latest device/counter coincide (seed 241); process candidates in
+      // compareWinner order and disambiguate colliding keys deterministically.
+      const losers = group
+        .filter((r) => r !== winner && !r.deleted && !r.recordId.includes('-conflict-')
+          && compareClocks(r.clock, winner.clock) !== 'before'
+          && latestDeviceEntry(r.clock).deviceId !== wLatest.deviceId)
+        .sort((x, y) => compareWinner(y, x));
+      const used = new Set(existingConflicts);
+      for (const r of losers) {
+        // A conflict copy already present (re-merge of a previous result)
+        // must not be re-emitted; it has the same clock as its loser.
+        const first = conflictCopy(r);
+        if ([...groups.values()].flat().some((e) => recordKey(e) === recordKey(first)
+          && JSON.stringify(e.clock) === JSON.stringify(cloneClock(r.clock)))) continue;
+        let copy = first;
+        let n = 1;
+        while (used.has(recordKey(copy))) {
+          const base = copy.recordId.replace(/~\d+$/, '');
+          copy = { ...copy, recordId: `${base}~${n}`, id: syncRecordId(copy.collection, `${base}~${n}`) };
+          n++;
         }
+        used.add(recordKey(copy));
+        out.push(copy);
       }
     }
   }

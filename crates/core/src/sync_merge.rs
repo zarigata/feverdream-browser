@@ -103,38 +103,53 @@ pub fn merge_bundles(local: &[SyncRecord], remote: &[SyncRecord]) -> Vec<SyncRec
         .filter(|key| key.contains("-conflict-"))
         .cloned()
         .collect();
+    let all_records: Vec<SyncRecord> = groups.values().flatten().cloned().collect();
     let mut out: Vec<SyncRecord> = Vec::new();
     for group in groups.into_values() {
         // Clock dominance wins outright; equal/concurrent clocks fall back
-        // to the last-writer-wins tie-break.
-        let mut winner = group[0].clone();
-        for r in &group[1..] {
-            match compare_clocks(&r.clock, &winner.clock) {
-                ClockRelation::After => winner = r.clone(),
-                ClockRelation::Before => {}
-                _ => {
-                    if compare_winner(r, &winner) > 0 { winner = r.clone(); }
-                }
-            }
-        }
+        // to the last-writer-wins tie-break. A pairwise reduce is
+        // order-dependent when every pair is concurrent (seed 241), so use
+        // a record dominating ALL others, else the compare_winner maximum.
+        let dominant = group.iter().find(|r| {
+            group.iter().all(|other| *other == **r || compare_clocks(&r.clock, &other.clock) == ClockRelation::After)
+        });
+        let winner = match dominant {
+            Some(r) => r.clone(),
+            None => group.iter().fold(group[0].clone(), |best, r| {
+                if compare_winner(r, &best) > 0 { r.clone() } else { best }
+            }),
+        };
         out.push(winner.clone());
         if winner.collection == "passwords" && !winner.deleted {
             let w_latest = latest_device_entry(&winner.clock);
-            for r in &group {
-                if r == &winner || r.deleted || r.record_id.contains("-conflict-") {
+            // Distinct losers can map to the same conflict suffix when
+            // their latest device/counter coincide; process candidates in
+            // compare_winner order and disambiguate colliding keys.
+            let mut losers: Vec<&SyncRecord> = group.iter().filter(|r| {
+                *r != &winner && !r.deleted && !r.record_id.contains("-conflict-")
+                    && !matches!(compare_clocks(&r.clock, &winner.clock), ClockRelation::Before)
+                    && latest_device_entry(&r.clock).0 != w_latest.0
+            }).collect();
+            losers.sort_by(|x, y| compare_winner(y, x).cmp(&0));
+            let mut used: std::collections::HashSet<String> = existing_conflicts.clone();
+            for r in losers {
+                // Existing conflict copy with the same clock as its loser
+                // (re-merge) must not be re-emitted.
+                let first = conflict_copy(r);
+                if all_records.iter().any(|e| record_key(e) == record_key(&first)
+                    && crate::sync_clock::serialize_clock(&e.clock) == crate::sync_clock::serialize_clock(&r.clock)) {
                     continue;
                 }
-                // Only a record concurrent with the winner is a competing
-                // edit; a record dominated by the winner was superseded.
-                if matches!(compare_clocks(&r.clock, &winner.clock), ClockRelation::Before) {
-                    continue;
+                let mut copy = first;
+                let mut n = 1;
+                while used.contains(&record_key(&copy)) {
+                    let base: String = copy.record_id.split('~').next().unwrap_or(&copy.record_id).to_string();
+                    copy.record_id = format!("{base}~{n}");
+                    copy.id = sync_record_id(&copy.collection, &copy.record_id);
+                    n += 1;
                 }
-                if latest_device_entry(&r.clock).0 != w_latest.0 {
-                    let copy = conflict_copy(r);
-                    if !existing_conflicts.contains(&record_key(&copy)) {
-                        out.push(copy);
-                    }
-                }
+                used.insert(record_key(&copy));
+                out.push(copy);
             }
         }
     }
