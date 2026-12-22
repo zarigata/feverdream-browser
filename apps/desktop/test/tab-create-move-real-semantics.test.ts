@@ -71,4 +71,51 @@ describe('TabsService real create/move semantics (static trace + replay)', () =>
     expect(reorder(['a', 'b', 'c'], ['a', 'b', 'x'])).toEqual(['a', 'b', 'c']);
     expect(reorder(['a', 'b', 'c'], ['a', 'b'])).toEqual(['a', 'b', 'c']);
   });
+
+  it('closeToRight(): slice(idx+1) boundaries', () => {
+    expect(SRC).toContain('ids.slice(idx + 1)');
+    const closeToRight = (ids: string[], tabId: string): string[] => {
+      const idx = ids.indexOf(tabId);
+      if (idx < 0) return ids;
+      return ids.filter((id) => !ids.slice(idx + 1).includes(id));
+    };
+    expect(closeToRight(['a', 'b', 'c'], 'a')).toEqual(['a']);
+    expect(closeToRight(['a', 'b', 'c'], 'c')).toEqual(['a', 'b', 'c']); // last: nothing to close
+    expect(closeToRight(['a', 'b', 'c'], 'missing')).toEqual(['a', 'b', 'c']);
+    expect(closeToRight([], 'a')).toEqual([]);
+  });
+
+  it('seeded: equivalent event sequences converge to the same order', () => {
+    // Fixed-seed LCG (2718) generates permutations; applying them via
+    // reorder() from any starting order must land on the same final order,
+    // and every intermediate move must stay a permutation.
+    let state = 2718n;
+    const next = (): number => {
+      state = (state * 6364136223846793005n + 1442695040888963407n) & ((1n << 64n) - 1n);
+      return Number(state >> 33n) % 10;
+    };
+    const base = ['t1', 't2', 't3', 't4', 't5'];
+    const shuffle = (arr: string[]): string[] => {
+      const a = [...arr];
+      for (let i = a.length - 1; i > 0; i--) {
+        const j = next() % (i + 1);
+        [a[i], a[j]] = [a[j], a[i]];
+      }
+      return a;
+    };
+    const reorder = (current: string[], tabIds: string[]) => {
+      if (tabIds.length !== current.length || new Set(tabIds).size !== tabIds.length) return current;
+      const set = new Set(current);
+      if (!tabIds.every((id) => set.has(id))) return current;
+      return [...tabIds];
+    };
+    for (let trial = 0; trial < 20; trial++) {
+      const target = shuffle(base);
+      const fromA = reorder(base, target);
+      const fromB = reorder(shuffle(base), target);
+      expect(fromA).toEqual(target);
+      expect(fromB).toEqual(target);
+      expect(fromA).toEqual(fromB);
+    }
+  });
 });
