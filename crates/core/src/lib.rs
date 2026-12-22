@@ -8,6 +8,7 @@
 pub mod address;
 pub mod crypto;
 pub mod doh;
+pub mod mods;
 pub mod permissions;
 pub mod resolve;
 pub mod download;
