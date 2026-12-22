@@ -240,6 +240,59 @@ mod tests {
     }
 
     #[test]
+    fn clean_sidebar_url_matches_ts_oracle() {
+        // Golden table from apps/desktop/src/main/sidebar.ts cleanSidebarUrl
+        // over boundary inputs: default/non-default ports, userinfo,
+        // percent-encoded hosts, IPv6, IDNA, backslashes, missing slashes.
+        let cases: &[(&str, &str)] = &[
+            ("https://example.com", "https://example.com/"),
+            ("https://example.com/", "https://example.com/"),
+            ("http://example.com:80/", "http://example.com/"),
+            ("https://example.com:443/", "https://example.com/"),
+            ("https://example.com:8080/a?x=1#h", "https://example.com:8080/a?x=1#h"),
+            ("HTTPS://User:pass@Example.COM:443/a?x=1#h", "https://example.com/a?x=1#h"),
+            ("  http://ex.example/  ", "http://ex.example/"),
+            ("https://example.com:0/", "https://example.com:0/"),
+            ("https://example.com:65536/", ""),
+            ("https://example.com:65535/", "https://example.com:65535/"),
+            ("https://example.com:/", "https://example.com/"),
+            ("https://example.com@evil.com/", "https://evil.com/"),
+            ("https://example.com%2f@evil.com/", "https://evil.com/"),
+            ("https://%65xample.com/", "https://example.com/"),
+            ("https://user:pass@example.com/", "https://example.com/"),
+            ("https://@example.com/", "https://example.com/"),
+            ("https://example.com./", "https://example.com./"),
+            ("https://example.com//", "https://example.com//"),
+            ("https://example.com/a b", "https://example.com/a%20b"),
+            ("https://example.com/a%20b", "https://example.com/a%20b"),
+            ("http://[::1]:8080/", "http://[::1]:8080/"),
+            ("https://[::1]/", "https://[::1]/"),
+            ("https://münchen.de/", "https://xn--mnchen-3ya.de/"),
+            ("https://faß.de/", "https://xn--fa-hia.de/"),
+            ("feverdream://settings", ""),
+            ("file:///etc/passwd", ""),
+            ("javascript:alert(1)", ""),
+            ("https://", ""),
+            ("https:/example.com", ""),
+            ("https:example.com", ""),
+            ("http://", ""),
+            ("https://example.com:443", "https://example.com/"),
+            ("https://example.com:44a/", ""),
+            ("https://example.com/?a=1&b=2#frag?x", "https://example.com/?a=1&b=2#frag?x"),
+            ("", ""),
+            ("   ", ""),
+            // TS-only guard: cleanSidebarUrl(42) -> '' (non-string input; Rust takes &str),
+            // TS-only guard: cleanSidebarUrl(None) -> '' (non-string input; Rust takes &str),
+            // TS-only guard: cleanSidebarUrl(None) -> '' (non-string input; Rust takes &str),
+            ("https://example.com\\path", "https://example.com/path"),
+            ("https://example.com\u{1}bad", ""),
+        ];
+        for (input, expected) in cases {
+            assert_eq!(clean_sidebar_url(input), *expected, "clean_sidebar_url {input:?}");
+        }
+    }
+
+    #[test]
     fn slugify_and_escape_html_parity_with_ts_oracle() {
         // Golden tables generated from the TS implementations in
         // apps/desktop/src/main/sidebar.ts (slugify) and bookmarks.ts
