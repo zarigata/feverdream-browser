@@ -178,6 +178,26 @@ mod tests {
     }
 
     #[test]
+    fn resolve_doh_url_10k_workload_under_baseline_288() {
+        // Representative workload: 10k mixed resolves (private, public,
+        // known ids) should stay well under 2000ms (no per-call allocation
+        // blowup, no quadratic scan).
+        let start = std::time::Instant::now();
+        let cases = [
+            "https://127.0.0.1/", "https://172.31.0.1/", "https://100.127.0.1/",
+            "https://doh.example.org/dns-query", "https://8.8.8.8/", "cloudflare", "unknown",
+        ];
+        let mut hits = 0usize;
+        for i in 0..10_000 {
+            if resolve_doh_url(cases[i % cases.len()]).is_some() { hits += 1; }
+        }
+        let elapsed = start.elapsed();
+        // Public cases: doh.example, 8.8.8.8, cloudflare = 3 of 7.
+        assert_eq!(hits, 1428 * 3 + 1); // 7*1428=9996, +4 remainder: only doh.example public
+        assert!(elapsed.as_millis() < 2000, "10k resolves took {elapsed:?}");
+    }
+
+    #[test]
     fn doh_provider_id_round_trips_known_urls_only() {
         assert_eq!(doh_provider_id("cloudflare"), Some("cloudflare"));
         assert_eq!(doh_provider_id("https://cloudflare-dns.com/dns-query"), Some("cloudflare"));
