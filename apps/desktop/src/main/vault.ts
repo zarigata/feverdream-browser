@@ -517,6 +517,19 @@ export class VaultServiceImpl implements VaultServiceContract {
     return deriveMasterKey(password, kdf);
   }
 
+  /** Derive the auth proof, preferring the Rust HKDF implementation. */
+  private deriveAuthProofRustFirst(masterKey: Buffer, vaultId: string): string {
+    const core = rustCore();
+    if (core) {
+      try {
+        return core.deriveAuthProof(masterKey.toString('hex'), vaultId);
+      } catch (err) {
+        console.warn('[vault] rust deriveAuthProof failed, falling back to TS:', (err as Error).message);
+      }
+    }
+    return deriveAuthProof(masterKey, vaultId);
+  }
+
   async recover(recoveryCode: string, newPassword: string): Promise<void> {
     const meta = this.meta ?? this.loadMeta();
     if (!meta) throw new Error('Vault is not initialized');
@@ -529,7 +542,7 @@ export class VaultServiceImpl implements VaultServiceContract {
     const masterKey = await this.deriveMasterKeyRustFirst(newPassword, kdf);
     try {
       const wrappedVek = wrapVek(vek, masterKey, meta.vaultId, kdf);
-      const authProof = deriveAuthProof(masterKey, meta.vaultId);
+      const authProof = this.deriveAuthProofRustFirst(masterKey, meta.vaultId);
       const next: VaultMeta = {
         ...cloneMeta(meta),
         wrappedVek,
@@ -564,7 +577,7 @@ export class VaultServiceImpl implements VaultServiceContract {
       const newMasterKey = await this.deriveMasterKeyRustFirst(next, kdf);
       try {
         const wrappedVek = wrapVek(vek, newMasterKey, meta.vaultId, kdf);
-        const authProof = deriveAuthProof(newMasterKey, meta.vaultId);
+        const authProof = this.deriveAuthProofRustFirst(newMasterKey, meta.vaultId);
         const updated: VaultMeta = { ...cloneMeta(meta), wrappedVek, authProof, updatedAt: Date.now() };
         this.writeMeta(updated);
         if (!this.unlocked || !this.vek) {
