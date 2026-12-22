@@ -68,6 +68,14 @@ pub fn validate_kdf_params(
 }
 
 #[napi]
+pub fn unique_download_path(dir: String, filename: String, existing: Vec<String>, now_ms: i64) -> String {
+    let mut stamp: i64 = 0;
+    feverdream_core::download::unique_download_path(&dir, &filename, |candidate| {
+        existing.iter().any(|e| e == candidate)
+    }, now_ms, &mut stamp)
+}
+
+#[napi]
 pub fn base32_encode(hex: String) -> String {
     crypto::base32_encode(&hex_decode(&hex))
 }

@@ -14,6 +14,7 @@ export interface RustCore {
   resolveDohUrl(provider: string): string | null;
   sanitizeDownloadName(filename: string): string;
   countRules(text: string): number;
+  uniqueDownloadPath(dir: string, filename: string, existing: string[], nowMs: number): string;
 }
 
 let cached: RustCore | null | undefined;
