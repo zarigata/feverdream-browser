@@ -163,8 +163,9 @@ mod tests {
         let mut stamp = 0i64;
         assert_eq!(unique_download_path("/d", "f.zip", exists, 5000, &mut stamp), "/d/f-5000.zip");
         assert_eq!(stamp, 5000);
-        // Same stamp, fallback now exists too -> "-1" suffix (TS parity).
-        let exists2 = |p: &str| exists(p) || p.ends_with("/f-5000.zip");
+        // last=5000, now=5000: stamp bumps to 5001; if that fallback is
+        // also taken -> "-1" suffix (TS parity).
+        let exists2 = |p: &str| exists(p) || p.ends_with("/f-5000.zip") || p.ends_with("/f-5001.zip");
         let mut stamp = 5000i64;
         assert_eq!(unique_download_path("/d", "f.zip", exists2, 5000, &mut stamp), "/d/f-5001-1.zip");
         assert_eq!(stamp, 5001);
