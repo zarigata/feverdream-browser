@@ -49,6 +49,29 @@ mod tests {
     use super::*;
 
     #[test]
+    fn oversize_and_count_minus_one_zero_plus_one_314() {
+        // MAX_LIST_BYTES = 25 * 1024 * 1024 = 26_214_400.
+        assert_eq!(MAX_LIST_BYTES, 26_214_400);
+        assert!(!declares_oversize(Some("26214399"))); // -1
+        assert!(!declares_oversize(Some("26214400"))); // exactly cap
+        assert!(declares_oversize(Some("26214401"))); // +1
+        assert!(!declares_oversize(Some("0")));
+        assert!(!declares_oversize(Some("-1")));
+        assert!(!declares_oversize(Some("NaN")));
+        assert!(!declares_oversize(Some("Infinity")));
+        assert!(!declares_oversize(Some("-Infinity")));
+        assert!(!declares_oversize(Some("")));
+        assert!(!declares_oversize(None));
+        assert!(declares_oversize(Some(" 26214401 "))); // trimmed
+        // count_rules: 0 lines, comment/metadata only, 1 rule, blank lines.
+        assert_eq!(count_rules(""), 0);
+        assert_eq!(count_rules("! only comment\n[Adblock Plus 2.0]\n"), 0);
+        assert_eq!(count_rules("||ads.example^\n"), 1);
+        assert_eq!(count_rules("\n\n||a.example^\n\n||b.example^\n"), 2);
+        assert_eq!(count_rules("  ||a.example^  \n"), 1); // trimmed
+    }
+
+    #[test]
     fn sanitize_list_id_collision_and_boundaries_294() {
         assert_eq!(sanitize_list_id("adblock"), "adblock");
         assert_eq!(sanitize_list_id(""), "");
