@@ -67,6 +67,16 @@ describe('ModsService index restart / corrupt / prune', () => {
     expect(onDisk.mods.map((m) => m.manifest.id)).toEqual(['kept']);
   });
 
+  it('duplicate ids in the index both list; uninstall removes only the first', async () => {
+    const modsDir = freshModsDir();
+    fs.mkdirSync(path.join(modsDir, 'alpha'), { recursive: true });
+    fs.writeFileSync(path.join(modsDir, 'mods.json'), JSON.stringify([entry('alpha'), entry('alpha')]), 'utf8');
+    const svc = openService(modsDir);
+    expect(installedIds(svc)).toEqual(['alpha', 'alpha']);
+    await svc.uninstall('alpha');
+    expect(installedIds(svc)).toEqual(['alpha']); // second copy survives
+  });
+
   it('garbage and structurally invalid index files load empty', () => {
     for (const content of ['{not json', '[1,2]', '{"mods": "nope"}', JSON.stringify([entry('bad id!'), entry('../evil')])]) {
       const modsDir = freshModsDir();
