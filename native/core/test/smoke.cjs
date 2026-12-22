@@ -21,4 +21,16 @@ assert.strictEqual(core.resolveDohUrl('https://localhost/dns-query'), null);
 assert.strictEqual(core.sanitizeDownloadName('../evil.zip'), '_evil.zip');
 assert.strictEqual(core.countRules('! c\n||ads.example^\n'), 1);
 
+// Crypto: seal/open round-trip, tamper rejection, Argon2id determinism.
+const key = '42'.repeat(32), nonce = '0102030405060708090a0b0c';
+const env = core.sealString(key, 'hello vault', 'fd/v1:test', nonce);
+assert.strictEqual(env.startsWith('FD1.'), true);
+assert.strictEqual(core.openString(key, env, 'fd/v1:test'), 'hello vault');
+assert.throws(() => core.openString(key, env, 'wrong-aad'));
+const mk = core.deriveMasterKey('correct horse battery staple', 'argon2id', 8192, 1, 1, 32, 'QUJDREVGR0g=');
+assert.strictEqual(mk.length, 64);
+assert.strictEqual(core.deriveMasterKey('correct horse battery staple', 'argon2id', 8192, 1, 1, 32, 'QUJDREVGR0g='), mk);
+assert.notStrictEqual(core.deriveKek(mk, 'vault-a'), core.deriveKek(mk, 'vault-b'));
+assert.strictEqual(core.deriveAuthProof(mk, 'vault-a').length, 64);
+
 console.log('native/core: smoke ok');

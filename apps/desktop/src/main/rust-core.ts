@@ -17,6 +17,11 @@ export interface RustCore {
   uniqueDownloadPath(dir: string, filename: string, existing: string[], nowMs: number): string;
   validateBundle(json: string): string;
   mergeBundleIntoLocal(localJson: string, bundleJson: string): string;
+  deriveMasterKey(password: string, algorithm: string, memoryKib: number, iterations: number, parallelism: number, hashLength: number, saltB64: string): string;
+  sealString(keyHex: string, plaintext: string, aad: string, nonceHex: string): string;
+  openString(keyHex: string, envelope: string, aad: string): string;
+  deriveKek(masterKeyHex: string, vaultId: string): string;
+  deriveAuthProof(masterKeyHex: string, vaultId: string): string;
 }
 
 let cached: RustCore | null | undefined;

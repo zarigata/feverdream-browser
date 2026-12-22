@@ -2,7 +2,7 @@
 //! app falls back to the TypeScript implementations when the addon is not
 //! built. Every function here is a pure pass-through of the Rust core.
 
-use feverdream_core::{address, crypto, data_keys, doh, scoring, sync_merge, Security};
+use feverdream_core::{address, crypto, data_keys, doh, kdf, scoring, seal, sync_merge, Security};
 use napi::Result;
 use napi_derive::napi;
 
@@ -150,6 +150,67 @@ pub fn merge_bundle_into_local(local_json: String, bundle_json: String) -> Resul
         "merged": merged.iter().map(record_json).collect::<Vec<_>>(),
         "changed": changed,
     })).map_err(|e| napi::Error::from_reason(e.to_string()))
+}
+
+fn decode_hex(hex: &str) -> Result<Vec<u8>> {
+    if hex.len() % 2 != 0 { return Err(napi::Error::from_reason("hex string must be even-length")); }
+    let bytes: Result<Vec<u8>> = (0..hex.len()).step_by(2).map(|i| {
+        u8::from_str_radix(&hex[i..i + 2], 16).map_err(|e| napi::Error::from_reason(e.to_string()))
+    }).collect();
+    bytes
+}
+
+fn encode_hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// Derive a master key with Argon2id (NFKC-normalized password). Hex inputs
+/// for key material, base64 salt. Returns hex key.
+#[napi]
+pub fn derive_master_key(
+    password: String,
+    algorithm: String,
+    memory_kib: i64,
+    iterations: i64,
+    parallelism: i64,
+    hash_length: i64,
+    salt_b64: String,
+) -> Result<String> {
+    let params = crypto::KdfParams { algorithm, memory_kib, iterations, parallelism, hash_length, salt_b64 };
+    kdf::derive_master_key(&password, &params)
+        .map(|b| encode_hex(&b))
+        .map_err(|e| napi::Error::from_reason(e))
+}
+
+/// Seal a UTF-8 string with AES-256-GCM and return the `FD1.iv.ct.tag` envelope.
+#[napi]
+pub fn seal_string(key_hex: String, plaintext: String, aad: String, nonce_hex: String) -> Result<String> {
+    let key = decode_hex(&key_hex)?;
+    let nonce_bytes = decode_hex(&nonce_hex)?;
+    let mut nonce = [0u8; seal::NONCE_LEN];
+    nonce.copy_from_slice(&nonce_bytes);
+    seal::seal_string(&key, &plaintext, &aad, &nonce).map_err(|e| napi::Error::from_reason(e))
+}
+
+/// Open an `FD1.iv.ct.tag` envelope with AES-256-GCM.
+#[napi]
+pub fn open_string(key_hex: String, envelope: String, aad: String) -> Result<String> {
+    let key = decode_hex(&key_hex)?;
+    seal::open_string(&key, &envelope, &aad).map_err(|e| napi::Error::from_reason(e))
+}
+
+/// Derive a KEK (hex) for `vaultId` via HKDF-SHA256.
+#[napi]
+pub fn derive_kek(master_key_hex: String, vault_id: String) -> Result<String> {
+    let key = decode_hex(&master_key_hex)?;
+    Ok(encode_hex(&seal::derive_kek(&key, &vault_id)))
+}
+
+/// Derive the auth proof (hex) for `vaultId` via HKDF-SHA256.
+#[napi]
+pub fn derive_auth_proof(master_key_hex: String, vault_id: String) -> Result<String> {
+    let key = decode_hex(&master_key_hex)?;
+    Ok(seal::derive_auth_proof(&key, &vault_id))
 }
 
 fn hex_encode(bytes: &[u8]) -> String {
