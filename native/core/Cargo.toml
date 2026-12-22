@@ -1,0 +1,21 @@
+[package]
+name = "feverdream-core-native"
+version = "0.1.0"
+edition = "2021"
+license = "MPL-2.0"
+description = "N-API binding for the feverdream-core Rust logic shared by the desktop app"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+feverdream-core = { path = "../../crates/core" }
+napi = { version = "3", default-features = false, features = ["napi8"] }
+napi-derive = "3"
+
+[build-dependencies]
+napi-build = "2"
+
+[profile.release]
+lto = true
+strip = "symbols"
