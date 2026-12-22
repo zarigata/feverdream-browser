@@ -2,6 +2,7 @@
 // internal feverdream:// pages. Exposes a narrow, typed `window.feverdream`
 // API via contextBridge. No Node primitives cross the bridge.
 import { contextBridge, ipcRenderer } from 'electron';
+import { isTabPreload, shouldExposeApi } from './gate';
 import { IPC } from '../shared/ipc';
 
 // Pre-compute the OS once so the renderer can use it synchronously without UA
@@ -342,14 +343,9 @@ function exposeApi(): void {
   }
 }
 
-// Expose to browser chrome (loaded with ?chrome=1) and to internal
-// feverdream:// pages (which use this preload through tab.ts). Web pages
-// never get the API because tab.ts imports this module under an http(s)
-// URL where neither condition holds, and the content preload does not
-// reference it at all.
-const isFeverDreamInternal = location.protocol === 'feverdream:';
-const isChromeView = location.search.includes('chrome=1') || /\/renderer\/index\.html$/.test(location.pathname);
-if (isFeverDreamInternal || isChromeView) {
+// Expose to browser chrome views and to internal feverdream:// pages (which
+// use this preload through tab.ts). Web pages in tabs never get the API.
+if (shouldExposeApi(location, isTabPreload())) {
   exposeApi();
 }
 export { api as feverDreamApi };

@@ -8,5 +8,6 @@
 //
 // Each document navigation re-executes the preload with the new URL, so a tab
 // that moves between web and internal pages always gets the right surface.
+import './tab-flag';
 import './chrome';
 import './content';
