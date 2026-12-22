@@ -43,12 +43,21 @@ describe('parity: resolve_doh_url (seeded)', () => {
     expect(rust(ids)).toEqual(ids.map((i) => resolveDohUrl(i)));
   });
 
-  for (const seed of [13, 1313, 131313]) {
+  it('trailing, Unicode and full-width dot spellings of private hosts are refused by both', () => {
+    // Variation 105: the URL parser maps "。", "．" and full-width letters to ASCII first.
+    const inputs = ['localhost.', 'localhost..', 'ｌｏｃａｌｈｏｓｔ', 'ⓛocalhost。', 'nas.local．', 'foo.localhost｡', 'u:p@localhost.:8443'].map((h) => `https://${h}/dns-query`);
+    expect(inputs.map((s) => resolveDohUrl(s))).toEqual(inputs.map(() => null));
+    expect(rust(inputs)).toEqual(inputs.map(() => null));
+    expect(rust(['https://example.local.com./q'])).toEqual([resolveDohUrl('https://example.local.com./q')]);
+    expect(resolveDohUrl('https://example.local.com./q')).not.toBeNull();
+  });
+
+  for (const seed of [13, 1313, 131313, 105]) {
     it(`seed ${seed}: 1500 generated provider strings agree`, () => {
       const r = rng(seed);
       const pick = <T,>(xs: T[]) => xs[Math.floor(r() * xs.length)];
       const schemes = ['https://', 'http://', 'HTTPS://', 'ftp://', '', 'https:/'];
-      const hosts = ['dns.example.org', 'localhost', '127.0.0.1', '10.1.2.3', '192.168.0.1', '172.16.5.4', '172.32.0.1', '169.254.1.1', '[::1]', '[fd00::1]', '[2606:4700::1111]', 'router.local', 'x.internal', '0.0.0.0', '100.64.0.1', 'dns.example.org.', 'ДНС.рф', 'user:pw@dns.example.org'];
+      const hosts = ['dns.example.org', 'localhost', '127.0.0.1', '10.1.2.3', '192.168.0.1', '172.16.5.4', '172.32.0.1', '169.254.1.1', '[::1]', '[fd00::1]', '[2606:4700::1111]', 'router.local', 'x.internal', '0.0.0.0', '100.64.0.1', 'dns.example.org.', 'ДНС.рф', 'user:pw@dns.example.org', 'localhost.', 'router.local..', 'ｌｏｃａｌｈｏｓｔ', 'nas.local。', 'example.local.com'];
       const ports = ['', ':443', ':8443', ':0', ':99999', ':abc'];
       const paths = ['/dns-query', '', '/p0?x=1', '/#frag', '/a b'];
       const inputs: string[] = [];
