@@ -156,6 +156,48 @@ mod tests {
     }
 
     #[test]
+    fn port_and_ipv4_boundaries() {
+        assert!(!valid_port("example.com:0")); // port 0 rejected
+        assert!(valid_port("example.com:1"));
+        assert!(valid_port("example.com:65535"));
+        assert!(!valid_port("example.com:65536"));
+        assert!(!valid_port("example.com:"));
+        assert!(valid_ipv4("255.255.255.255"));
+        assert!(!valid_ipv4("255.255.255.256"));
+        assert!(valid_ipv4("01.2.3.4")); // leading zeros allowed by ^\d{1,3}$ (parity)
+        assert!(valid_authority("https://[::1]:65535/"));
+        assert!(!valid_authority("https://[::1]:65536/"));
+        assert!(!valid_authority("https://[::1]:0/"));
+        assert!(valid_authority("https://[::1]/"));
+    }
+
+    #[test]
+    fn seeded_host_label_invariants() {
+        let mut state: u64 = 2718;
+        let mut next = move || {
+            state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            ((state >> 33) as u32 % 10) as usize
+        };
+        for _ in 0..40 {
+            let n_labels = 2 + next() % 3; // 2..=4
+            let mut parts = Vec::new();
+            for _ in 0..n_labels - 1 {
+                let len = 1 + next() % 5;
+                parts.push((0..len).map(|_| (b'a' + next() as u8 % 26) as char).collect::<String>());
+            }
+            parts.push((0..(2 + next() % 3)).map(|_| (b'a' + next() as u8 % 26) as char).collect::<String>());
+            let host = parts.join(".");
+            assert!(looks_like_url(&host), "valid host {host}");
+            assert!(looks_like_url(&format!("{host}:8080")), "valid host+port {host}");
+            assert!(!looks_like_url(&format!("{host}:0")), "port 0 {host}");
+            assert!(!looks_like_url(&format!("{host}:65536")), "port 65536 {host}");
+            // Underscore in first label must break it.
+            let bad = format!("_{}.{}", parts[0], parts[1..].join("."));
+            assert!(!looks_like_url(&bad), "underscore host {bad}");
+        }
+    }
+
+    #[test]
     fn url_like_inputs() {
         assert!(looks_like_url("example.com"));
         assert!(looks_like_url("https://example.com/path?q=1"));
