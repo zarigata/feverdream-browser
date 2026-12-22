@@ -518,49 +518,33 @@ export class BookmarksRepo implements BookmarksRepoContract {
       const now = Date.now();
       // Dedupe by canonical URL key: a sync payload can repeat one URL under
       // different ids, and the UNIQUE(url) index would abort the whole tx.
-      // Only ids actually written below may survive the prune — an unsafe or
-      // duplicate record must not keep its previous row alive.
+      // Unsafe or duplicate records are dropped, never kept alive.
       const seenKeys = new Set<string>();
-      const keepIds = new Set<string>();
+      const seenIds = new Set<string>();
+      const writes: unknown[][] = [];
       for (const rec of records) {
         if (!isSafeBookmarkUrl(rec.url ?? '')) continue;
         const url = bookmarkKey(rec.url) ?? rec.url.trim();
-        if (seenKeys.has(url)) continue;
-        seenKeys.add(url);
         const id = rec.id || randomUUID();
-        keepIds.add(id);
+        if (seenKeys.has(url) || seenIds.has(id)) continue;
+        seenKeys.add(url);
+        seenIds.add(id);
         // NaN binds as NULL and would abort the whole tx on the NOT NULL column.
         const sortOrder = Number.isFinite(rec.order) ? Math.max(0, Math.floor(rec.order)) : 0;
-        const createdAt = rec.createdAt || now;
-        const updatedAt = rec.updatedAt || now;
+        writes.push([id, url, rec.title ?? '', rec.favicon ?? null, rec.folder ?? null, sortOrder, rec.createdAt || now, rec.updatedAt || now]);
+      }
+      // Clear first: upserting by id while other rows still hold a payload URL
+      // (a local duplicate, a legacy row, or two bookmarks swapping URLs) would
+      // trip UNIQUE(url) and roll back the whole apply.
+      this.db.run('DELETE FROM bookmarks');
+      for (const w of writes) {
         this.db.run(
-          `INSERT INTO bookmarks (id, url, title, favicon, folder, sort_order, created_at, updated_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-           ON CONFLICT(id) DO UPDATE SET
-             url = excluded.url,
-             title = excluded.title,
-             favicon = excluded.favicon,
-             folder = excluded.folder,
-             sort_order = excluded.sort_order,
-             created_at = excluded.created_at,
-             updated_at = excluded.updated_at`,
-          id,
-          url,
-          rec.title ?? '',
-          rec.favicon ?? null,
-          rec.folder ?? null,
-          sortOrder,
-          createdAt,
-          updatedAt,
+          'INSERT INTO bookmarks (id, url, title, favicon, folder, sort_order, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+          ...w,
         );
       }
-      if (keepIds.size === 0) {
-        this.db.run('DELETE FROM bookmarks');
-      } else {
-        const placeholders = [...keepIds].map(() => '?').join(',');
-        this.db.run(`DELETE FROM bookmarks WHERE id NOT IN (${placeholders})`, ...keepIds);
-      }
     });
+    this.legacyIndex = null;
     this.notify();
   }
 }
