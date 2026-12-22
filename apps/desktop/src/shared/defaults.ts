@@ -31,13 +31,6 @@ export const INTERNAL_PAGE_URLS = {
 
 export const DEFAULT_SEARCH_ENGINES: SearchEngineOption[] = [
   {
-    id: 'feverdream',
-    name: 'FeverDream Search',
-    searchUrl: 'https://www.feverdream.dev/search?q={query}',
-    suggestUrl: 'https://www.feverdream.dev/search/suggest?q={query}',
-    homeUrl: 'https://www.feverdream.dev',
-  },
-  {
     id: 'google',
     name: 'Google',
     searchUrl: 'https://www.google.com/search?q={query}',
@@ -86,7 +79,7 @@ export const DEFAULT_SETTINGS: Settings = {
   keyboardSounds: false,
   backgroundMusic: false,
   backgroundMusicVolume: 0.25,
-  searchEngineId: 'feverdream',
+  searchEngineId: 'duckduckgo',
   customSearchUrl: '',
   homepage: 'feverdream://newtab',
   startupMode: 'restore',

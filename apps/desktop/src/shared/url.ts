@@ -64,7 +64,7 @@ export function searchUrlFor(query: string, settings?: Pick<Settings, 'searchEng
   }
   const engine =
     DEFAULT_SEARCH_ENGINES.find((e) => e.id === settings?.searchEngineId) ??
-    DEFAULT_SEARCH_ENGINES.find((e) => e.id === 'feverdream') ??
+    DEFAULT_SEARCH_ENGINES.find((e) => e.id === 'duckduckgo') ??
     DEFAULT_SEARCH_ENGINES[0];
   return engine.searchUrl.replace('{query}', q);
 }

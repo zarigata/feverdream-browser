@@ -8,8 +8,8 @@ describe('searchUrlFor workload', () => {
   it('custom template with %s replaces all occurrences', () => {
     expect(searchUrlFor('x', { searchEngineId: 'custom', customSearchUrl: 'https://s.example/?q=%s&again=%s' })).toBe('https://s.example/?q=x&again=x');
   });
-  it('unknown engine id falls back to feverdream', () => {
-    expect(searchUrlFor('q', { searchEngineId: 'nope' } as Parameters<typeof searchUrlFor>[1])).toContain('feverdream.dev');
+  it('unknown engine id falls back to duckduckgo', () => {
+    expect(searchUrlFor('q', { searchEngineId: 'nope' } as Parameters<typeof searchUrlFor>[1])).toContain('duckduckgo.com');
   });
   it('10k calls stay sub-100ms (baseline guard)', () => {
     const t0 = performance.now();

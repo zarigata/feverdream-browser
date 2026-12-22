@@ -21,7 +21,7 @@ const DENSITIES = new Set(['compact', 'comfortable', 'spacious']);
 const TAB_LAYOUTS = new Set(['horizontal', 'vertical', 'compact']);
 const STARTUP_MODES = new Set(['newtab', 'restore', 'continue', 'homepage']);
 const SHIELD_LEVELS = new Set(['off', 'standard', 'aggressive']);
-const KNOWN_SEARCH_ENGINES = new Set(['feverdream', 'google', 'duckduckgo', 'brave', 'bing', 'startpage']);
+const KNOWN_SEARCH_ENGINES = new Set(['google', 'duckduckgo', 'brave', 'bing', 'startpage']);
 const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
 
 function str(value: unknown, fallback: string): string {

@@ -62,7 +62,6 @@ function initialSection(): TabId {
 }
 
 const SEARCH_ENGINES: { id: string; name: string }[] = [
-  { id: 'feverdream', name: 'FeverDream Search' },
   { id: 'duckduckgo', name: 'DuckDuckGo (private)' },
   { id: 'google', name: 'Google' },
   { id: 'brave', name: 'Brave Search' },

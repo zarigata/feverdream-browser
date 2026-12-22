@@ -11,14 +11,14 @@ describe('searchUrlFor placeholders', () => {
       .toBe('https://ex.com/test/test');
   });
   it('encodes hostile queries (&, #, %s)', () => {
-    expect(searchUrlFor('a & b # c')).toBe('https://www.feverdream.dev/search?q=a%20%26%20b%20%23%20c');
+    expect(searchUrlFor('a & b # c')).toBe('https://duckduckgo.com/?q=a%20%26%20b%20%23%20c');
     expect(searchUrlFor('%s', { searchEngineId: 'custom', customSearchUrl: 'https://ex.com/?q=%s' }))
       .toBe('https://ex.com/?q=%25s');
   });
 });
 
 describe('resolveAddress validAuthority edges', () => {
-  const kind = (u: string) => (resolveAddress(u).url.includes('/search?') ? 'search' : 'direct');
+  const kind = (u: string) => (resolveAddress(u).isSearch ? 'search' : 'direct');
   it('rejects broken IPv6 authorities, accepts valid ones', () => {
     expect(kind('http://[::1')).toBe('search');
     expect(kind('http://[::1]:99999/')).toBe('search');
@@ -62,8 +62,8 @@ describe('internal URL helpers', () => {
   it('keeps normalized internal URLs intact', () => {
     expect(normalizeNavUrl('feverdream:settings')).toBe('feverdream://settings');
     expect(normalizeNavUrl('feverdream://history')).toBe('feverdream://history');
-    expect(normalizeNavUrl('localhost:abc').startsWith('https://www.feverdream.dev/search')).toBe(true);
-    expect(normalizeNavUrl('javascript:alert(1)').startsWith('https://www.feverdream.dev/search')).toBe(true);
+    expect(normalizeNavUrl('localhost:abc').startsWith('https://duckduckgo.com/?q=')).toBe(true);
+    expect(normalizeNavUrl('javascript:alert(1)').startsWith('https://duckduckgo.com/?q=')).toBe(true);
     expect(normalizeNavUrl('https://example.com')).toBe('https://example.com');
   });
 
@@ -157,6 +157,6 @@ describe('search engine resolution', () => {
       url: 'https://duckduckgo.com/?q=privacy%20browser',
       isSearch: true,
     });
-    expect(resolveAddress('privacy browser', { searchEngineId: 'feverdream', customSearchUrl: '', homepage: 'feverdream://newtab' }).url).toBe('https://www.feverdream.dev/search?q=privacy%20browser');
+    expect(resolveAddress('privacy browser', { searchEngineId: 'feverdream', customSearchUrl: '', homepage: 'feverdream://newtab' }).url).toBe('https://duckduckgo.com/?q=privacy%20browser');
   });
 });
