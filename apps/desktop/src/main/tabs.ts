@@ -318,6 +318,15 @@ export class TabManager implements TabManagerContract {
     const tab = this.tabs.get(tabId);
     if (!tab) return;
     tab.setPinned(pinned);
+    // The strip renders pinned tabs first; main's order must match it or
+    // close/neighbour activation and session restore follow a hidden order.
+    const ids = this.order.get(tab.windowId) ?? [];
+    const isPinned = (id: string) => !!this.tabs.get(id)?.isPinned;
+    const next = [...ids.filter(isPinned), ...ids.filter((id) => !isPinned(id))];
+    if (next.some((id, i) => id !== ids[i])) {
+      this.order.set(tab.windowId, next);
+      this.windows.broadcast(IPC.tabMoved, { tabIds: next, windowId: tab.windowId }, { windowId: tab.windowId });
+    }
     this.windows.applyLayout(tab.windowId);
   }
 
