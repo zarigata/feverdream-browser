@@ -24,6 +24,8 @@ export interface RustCore {
   deriveAuthProof(masterKeyHex: string, vaultId: string): string;
   unwrapVek(envelopeJson: string, masterKeyHex: string, vaultId: string): string;
   wrapVek(vekHex: string, masterKeyHex: string, vaultId: string, nonceHex: string): string;
+  parseRecoveryCode(code: string): string;
+  formatRecoveryCode(secretHex: string): string;
 }
 
 let cached: RustCore | null | undefined;

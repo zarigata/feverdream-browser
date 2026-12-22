@@ -234,6 +234,21 @@ pub fn unwrap_vek(envelope_json: String, master_key_hex: String, vault_id: Strin
         .map_err(|e| napi::Error::from_reason(e))
 }
 
+/// Parse and validate a recovery code, returning the 32-byte secret as hex.
+#[napi]
+pub fn parse_recovery_code(code: String) -> Result<String> {
+    crypto::parse_recovery_code(&code)
+        .map(|b| encode_hex(&b))
+        .map_err(|e| napi::Error::from_reason(e))
+}
+
+/// Format a hex secret as a recovery code (56 base32 chars, 4-char groups).
+#[napi]
+pub fn format_recovery_code(secret_hex: String) -> Result<String> {
+    let secret = decode_hex(&secret_hex)?;
+    Ok(crypto::format_recovery_code(&secret))
+}
+
 /// Wrap a hex VEK with the KEK derived from a hex master key. Returns the
 /// JSON envelope (`v`, `alg`, `iv`, `ct`, `tag`).
 #[napi]

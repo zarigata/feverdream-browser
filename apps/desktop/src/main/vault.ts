@@ -585,7 +585,18 @@ export class VaultServiceImpl implements VaultServiceContract {
     if (!meta.recovery) throw new Error('No recovery code is configured for this vault');
     if (!newPassword || newPassword.length < 8) throw new Error('master password must be at least 8 characters');
     // Validates the checksum/format of the code before touching keys.
-    parseRecoveryCode(recoveryCode);
+    // Rust-first when the native addon is available; TS fallback otherwise.
+    const core = rustCore();
+    if (core) {
+      try {
+        core.parseRecoveryCode(recoveryCode);
+      } catch (err) {
+        console.warn('[vault] rust parseRecoveryCode failed, falling back to TS:', (err as Error).message);
+        parseRecoveryCode(recoveryCode);
+      }
+    } else {
+      parseRecoveryCode(recoveryCode);
+    }
     const vek = await unwrapVekWithRecovery(recoveryCode, meta.recovery, meta.vaultId);
     const kdf = makeKdfParams();
     const masterKey = await this.deriveMasterKeyRustFirst(newPassword, kdf);
