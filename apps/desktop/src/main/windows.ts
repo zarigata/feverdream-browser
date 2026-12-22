@@ -709,9 +709,11 @@ export class WindowManager implements WindowManagerContract {
     const settings = this.ctx.settings.get();
     if (settings.startupMode !== 'restore' && settings.startupMode !== 'continue') return null;
     try {
+      // Only http(s) and internal pages are ever saved; anything else is a damaged
+      // row and must not be turned into a search query that leaks it off-device.
       const rows = this.ctx.db.all<{ url: string; title: string; favicon: string | null; pinned: number; muted: number; group_id: string | null }>(
         "SELECT url, title, favicon, pinned, muted, group_id FROM tab_sessions WHERE window_id = 'last' ORDER BY position ASC",
-      );
+      ).filter((r) => typeof r.url === 'string' && /^(https?|feverdream):\/\/\S/i.test(r.url.trim()));
       if (rows.length === 0) return null;
       const windowId = await this.create({ url: rows[0].url });
       // Restore pinned/muted/group on the first (window-created) tab as well;

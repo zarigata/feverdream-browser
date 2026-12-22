@@ -94,3 +94,31 @@ describe('legacy session with pinned tabs mid-strip restores pinned-first and is
     }
   });
 });
+
+describe('damaged session rows are skipped on restore, never turned into searches (seed 70)', () => {
+  const BAD = ['javascript:alert(1)', '', '   ', 'file:///etc/passwd', 'data:text/html,x', 'about:blank', 'chrome://settings', 'http://', 'not a url'];
+  it('seeded mixes of good and bad rows, bad rows anywhere including position 0', async () => {
+    const rnd = mulberry32(70);
+    for (let round = 0; round < 40; round++) {
+      const file = profile();
+      const rows = Array.from({ length: 1 + Math.floor(rnd() * 7) }, (_, i) =>
+        rnd() < 0.45 ? { url: BAD[Math.floor(rnd() * BAD.length)], pinned: false } : { url: rnd() < 0.2 ? 'feverdream://settings' : `https://r${round}-g${i}.example/`, pinned: false },
+      );
+      const seed = run(file);
+      rows.forEach((r, i) => seed.db.run("INSERT INTO tab_sessions (window_id, position, url, title, favicon, pinned, muted, group_id) VALUES ('last', ?, ?, '', NULL, 0, 0, NULL)", i, r.url));
+      seed.db.close();
+      const good = rows.filter((r) => !BAD.includes(r.url));
+      const app = run(file);
+      const wid = await app.wm.restoreSession();
+      const ctx = `round ${round} ${JSON.stringify(rows.map((r) => r.url))}`;
+      if (good.length === 0) {
+        expect(wid, ctx).toBeNull();
+      } else {
+        expect(wid, ctx).toBe('w1');
+        expect(app.urls('w1'), ctx).toEqual(good);
+      }
+      app.db.close();
+    }
+  });
+});
+
