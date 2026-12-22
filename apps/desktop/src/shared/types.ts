@@ -176,6 +176,23 @@ export interface ModManifest {
   speedDialLayout?: 'grid' | 'list' | 'large';
 }
 
+export interface InstalledExtension {
+  /** Directory id: Web Store id or `local-<slug>`. */
+  id: string;
+  name: string;
+  version: string;
+  description: string;
+  enabled: boolean;
+  source: 'webstore' | 'file' | 'folder';
+  installedAt: number;
+  hasPopup: boolean;
+  icon: string | null;
+  running: boolean;
+  error: string | null;
+}
+
+export type ExtensionInstallResult = { ok: true; extension: InstalledExtension } | { ok: false; error: string };
+
 export interface InstalledMod {
   manifest: ModManifest;
   dir: string;

@@ -48,6 +48,8 @@ import type { AppContext } from './contracts';
 import type { WindowManager } from './windows';
 import type { DownloadManager } from './downloads-manager';
 import { buildSuggestions } from './search';
+import type { ExtensionsService } from './extensions';
+import { openExtensionPopup, type Anchor } from './extension-popup';
 import { log } from './logger';
 
 export interface IpcDeps {
@@ -60,6 +62,8 @@ export interface IpcDeps {
   installUpdate?: () => void;
   appQuit: () => void;
   appRelaunch: () => void;
+  extensions: ExtensionsService;
+  extensionSession: () => Electron.Session;
   appReload: () => void;
 }
 
@@ -487,6 +491,35 @@ export function registerIpcHandlers(deps: IpcDeps): void {
     return ok(st);
   });
 
+  /* ----------------------------- extensions ----------------------------- */
+  const ext = deps.extensions;
+  handle(IPC.extensionsList, () => ok(ext.list()));
+  handle(IPC.extensionsInstallWebStore, async (_e, input: string) => ok(await ext.installFromWebStore(ensureString(input, 'input'))));
+  handle(IPC.extensionsInstallFile, async (event) => {
+    const parent = BrowserWindow.fromWebContents(event.sender) ?? undefined;
+    const opts = { properties: ['openFile' as const], filters: [{ name: 'Chrome extension', extensions: ['crx', 'zip'] }] };
+    const res = parent ? await dialog.showOpenDialog(parent, opts) : await dialog.showOpenDialog(opts);
+    if (res.canceled || !res.filePaths[0]) return ok(null);
+    return ok(await ext.installFromFile(res.filePaths[0]));
+  });
+  handle(IPC.extensionsLoadUnpacked, async (event) => {
+    const parent = BrowserWindow.fromWebContents(event.sender) ?? undefined;
+    const opts = { properties: ['openDirectory' as const] };
+    const res = parent ? await dialog.showOpenDialog(parent, opts) : await dialog.showOpenDialog(opts);
+    if (res.canceled || !res.filePaths[0]) return ok(null);
+    return ok(await ext.installFromFolder(res.filePaths[0]));
+  });
+  handle(IPC.extensionsRemove, async (_e, id: string) => ext.remove(ensureString(id, 'id')));
+  handle(IPC.extensionsSetEnabled, async (_e, id: string, enabled: boolean) => ext.setEnabled(ensureString(id, 'id'), enabled === true));
+  handle(IPC.extensionsOpenPopup, async (event, id: string, anchor: Anchor) => {
+    const url = ext.popupUrl(ensureString(id, 'id'));
+    const rec = [...windows.records.values()].find((r) => r.chromeView.webContents.id === event.sender.id);
+    const nums = anchor && [anchor.x, anchor.y, anchor.width, anchor.height].every((n) => Number.isFinite(n));
+    if (!url || !rec || rec.base.isDestroyed() || !nums) return ok(false);
+    const view = rec.chromeView.getBounds();
+    return ok(await openExtensionPopup(rec.base, deps.extensionSession(), url, anchor, { x: view.x, y: view.y }));
+  });
+
   /* -------------------------------- mods -------------------------------- */
   handle(IPC.modsList, () => ok(ctx.mods.list()));
   handle(IPC.modsInstallFile, async (_e, filePath?: string) => {
@@ -551,6 +584,11 @@ export function registerIpcHandlers(deps: IpcDeps): void {
     // Only a window's own rail view may resize its drawer.
     const rec = [...windows.records.values()].find((r) => r.railView.webContents.id === event.sender.id);
     if (rec) windows.setRailPanel(rec.id, width);
+  });
+
+  handle(IPC.chromeMetrics, (event, height: number, overlay: number | 'full') => {
+    const rec = [...windows.records.values()].find((r) => r.chromeView.webContents.id === event.sender.id);
+    if (rec) windows.setChromeMetrics(rec.id, Number(height), overlay === 'full' ? 'full' : Number(overlay));
   });
 
   /* ---------------------------- sidebar apps ---------------------------- */

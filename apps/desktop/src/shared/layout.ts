@@ -47,7 +47,16 @@ export function computeWindowRects(
   windowWidth: number,
   windowHeight: number,
   settings: Pick<Settings, 'density' | 'showBookmarksBar' | 'sidebarVisible' | 'tabLayout'>,
-  opts: { sidebarAppOpen?: boolean; sidebarAppWidth?: number; findBarOpen?: boolean; railPanelWidth?: number } = {},
+  opts: {
+    sidebarAppOpen?: boolean;
+    sidebarAppWidth?: number;
+    findBarOpen?: boolean;
+    railPanelWidth?: number;
+    /** Strip height measured by the chrome renderer; overrides the predicted metrics. */
+    chromeHeight?: number;
+    /** Popover/menu extent below the strip: a bottom edge in px, or 'full' for modal backdrops. */
+    chromeOverlay?: number | 'full';
+  } = {},
 ): {
   metrics: LayoutMetrics;
   chrome: Rect;
@@ -55,6 +64,8 @@ export function computeWindowRects(
   content: Rect;
   sidebarApp: Rect | null;
   findBar: Rect | null;
+  /** True when the chrome view currently extends over the page. */
+  overlay: boolean;
 } {
   const findBarOpen = !!opts.findBarOpen;
   const m = computeLayoutMetrics(settings, { findBarOpen });
@@ -65,8 +76,15 @@ export function computeWindowRects(
   const railPanelWidth = m.railWidth > 0 ? Math.max(0, Math.min(Math.round(opts.railPanelWidth ?? 0), Math.max(0, windowWidth - m.railWidth - 280))) : 0;
   const rail: Rect | null = m.railWidth > 0 ? { x: 0, y: 0, width: m.railWidth + railPanelWidth, height: windowHeight } : null;
   const left = m.railWidth + railPanelWidth;
-  const chrome: Rect = { x: left, y: 0, width: Math.max(0, windowWidth - left), height: m.chromeHeight };
-  const belowY = m.chromeHeight;
+  const measured = opts.chromeHeight;
+  const stripHeight = Math.min(Math.max(0, windowHeight), measured !== undefined && Number.isFinite(measured) && measured > 0 ? Math.round(measured) : m.chromeHeight);
+  // While a popover is open the chrome view grows over the page (and is
+  // raised above it) so the popover is not clipped; the page keeps its rect.
+  const overlay = opts.chromeOverlay;
+  const overlayBottom = overlay === 'full' ? windowHeight : typeof overlay === 'number' && Number.isFinite(overlay) ? Math.round(overlay) : 0;
+  const chromeRectHeight = Math.min(Math.max(0, windowHeight), Math.max(stripHeight, overlayBottom));
+  const chrome: Rect = { x: left, y: 0, width: Math.max(0, windowWidth - left), height: chromeRectHeight };
+  const belowY = stripHeight;
   const belowH = Math.max(0, windowHeight - belowY);
 
   let sidebarApp: Rect | null = null;
@@ -81,5 +99,5 @@ export function computeWindowRects(
   // The find bar is rendered inside the chrome view as an extra strip directly
   // above the content area (no overlapping WebContentsView needed).
   const findBar: Rect | null = findBarOpen ? { x: left, y: belowY - m.findBarHeight, width: Math.max(0, windowWidth - left), height: m.findBarHeight } : null;
-  return { metrics: m, chrome, rail, content, sidebarApp, findBar };
+  return { metrics: m, chrome, rail, content, sidebarApp, findBar, overlay: chromeRectHeight > stripHeight };
 }

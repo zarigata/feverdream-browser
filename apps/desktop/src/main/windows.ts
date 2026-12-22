@@ -29,6 +29,9 @@ export interface BrowserWindowRecord {
   sidebarView: WebContentsView;
   findBarOpen: boolean;
   railPanelWidth: number;
+  /** Strip height reported by the chrome renderer (0 until first report). */
+  chromeHeight: number;
+  chromeOverlay: number | 'full';
   chromeReady: boolean;
   sidebarAppId: string | null;
   boundsTimer: NodeJS.Timeout | null;
@@ -161,7 +164,7 @@ export class WindowManager implements WindowManagerContract {
     const chromeView = makeView();
     const railView = makeView();
     const sidebarView = makeView();
-    chromeView.setBackgroundColor('#141415');
+    chromeView.setBackgroundColor('#00000000');
     railView.setBackgroundColor('#141415');
     sidebarView.setBackgroundColor('#141415');
 
@@ -175,6 +178,8 @@ export class WindowManager implements WindowManagerContract {
       sidebarView,
       findBarOpen: false,
       railPanelWidth: 0,
+      chromeHeight: 0,
+      chromeOverlay: 0,
       chromeReady: false,
       sidebarAppId: null,
       boundsTimer: null,
@@ -445,16 +450,18 @@ export class WindowManager implements WindowManagerContract {
       sidebarAppOpen,
       findBarOpen: rec.findBarOpen,
       railPanelWidth: rec.railPanelWidth,
+      chromeHeight: rec.chromeHeight || undefined,
+      chromeOverlay: rec.chromeOverlay,
     });
 
-    log.info('DBG applyLayout', JSON.stringify(rects), 'panel', rec.railPanelWidth);
     try {
       rec.chromeView.setBounds(rects.chrome);
       rec.chromeView.setVisible(rects.chrome.height > 0 && rects.chrome.width > 0 && rec.chromeReady);
+      // Re-adding an existing child moves it to the top of the z-order.
+      if (rects.overlay) rec.base.contentView.addChildView(rec.chromeView);
     } catch (e) {
-      log.info('DBG chrome setBounds err', (e as Error).message);
+      log.debug('chrome setBounds failed', (e as Error).message);
     }
-    try { log.info('DBG chrome bounds', JSON.stringify(rec.chromeView.getBounds())); } catch (e) { log.info('DBG chrome getBounds err', (e as Error).message); }
 
     try {
       if (rects.rail) {
@@ -464,9 +471,8 @@ export class WindowManager implements WindowManagerContract {
         rec.railView.setVisible(false);
       }
     } catch (e) {
-      log.info('DBG rail setBounds err', (e as Error).message);
+      log.debug('rail setBounds failed', (e as Error).message);
     }
-    try { log.info('DBG rail bounds', JSON.stringify(rec.railView.getBounds())); } catch (e) { log.info('DBG rail getBounds err', (e as Error).message); }
 
     try {
       if (rects.sidebarApp && sidebarAppOpen) {
@@ -536,7 +542,17 @@ export class WindowManager implements WindowManagerContract {
     const next = Math.max(0, Math.min(Math.round(Number(width) || 0), max));
     if (rec.railPanelWidth === next) return;
     rec.railPanelWidth = next;
-    log.info('DBG setRailPanel', next, 'win', rec.base.getContentSize());
+    this.applyLayout(windowId);
+  }
+
+  setChromeMetrics(windowId: string, height: number, overlay: number | 'full'): void {
+    const rec = this.records.get(windowId);
+    if (!rec || rec.base.isDestroyed()) return;
+    const h = Number.isFinite(height) ? Math.max(0, Math.min(Math.round(height), 600)) : 0;
+    const o = overlay === 'full' ? 'full' : Number.isFinite(overlay) ? Math.max(0, Math.round(overlay)) : 0;
+    if (rec.chromeHeight === h && rec.chromeOverlay === o) return;
+    rec.chromeHeight = h;
+    rec.chromeOverlay = o;
     this.applyLayout(windowId);
   }
 

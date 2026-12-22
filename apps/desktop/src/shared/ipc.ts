@@ -10,6 +10,8 @@ import type {
   HistoryEntry,
   ImportSummary,
   InstalledMod,
+  InstalledExtension,
+  ExtensionInstallResult,
   MediaInfo,
   ModManifest,
   NewTabShortcut,
@@ -199,6 +201,14 @@ export const IPC = {
   syncChanged: 'sync:changed',
   syncAccount: 'sync:account',
   // mods / customization
+  extensionsList: 'extensions:list',
+  extensionsInstallWebStore: 'extensions:install-webstore',
+  extensionsInstallFile: 'extensions:install-file',
+  extensionsLoadUnpacked: 'extensions:load-unpacked',
+  extensionsRemove: 'extensions:remove',
+  extensionsSetEnabled: 'extensions:set-enabled',
+  extensionsOpenPopup: 'extensions:open-popup',
+  extensionsChanged: 'extensions:changed',
   modsList: 'mods:list',
   modsInstallFile: 'mods:install-file',
   modsInstallFromUrl: 'mods:install-from-url',
@@ -250,6 +260,7 @@ export const IPC = {
   engineInfo: 'engine:info',
   // rail drawer: rail renderer tells main how wide its open flyout drawer is
   railPanelSet: 'rail:panel-set',
+  chromeMetrics: 'chrome:metrics',
   // ui commands pushed from main (menu accelerators, shortcuts)
   uiCommand: 'ui:command',
   // content bridge (preload/content.ts -> main)
@@ -501,6 +512,17 @@ export interface FeverDreamAPI {
     configure(opts: { clientId?: string; history?: boolean; openTabs?: boolean; mods?: boolean; intervalMinutes?: number }): Promise<SyncStatus>;
     onChanged(cb: (status: SyncStatus) => void): Unsubscribe;
   };
+  extensions: {
+    list(): Promise<InstalledExtension[]>;
+    installWebStore(input: string): Promise<ExtensionInstallResult>;
+    installFile(): Promise<ExtensionInstallResult | null>;
+    loadUnpacked(): Promise<ExtensionInstallResult | null>;
+    remove(id: string): Promise<void>;
+    setEnabled(id: string, enabled: boolean): Promise<void>;
+    /** Anchor is the toolbar button rect in chrome-window CSS pixels. */
+    openPopup(id: string, anchor: { x: number; y: number; width: number; height: number }): Promise<boolean>;
+    onChanged(cb: (list: InstalledExtension[]) => void): Unsubscribe;
+  };
   mods: {
     list(): Promise<InstalledMod[]>;
     installFile(path?: string): Promise<ModImportResult>;
@@ -561,6 +583,10 @@ export interface FeverDreamAPI {
   };
   ui: {
     onCommand(cb: (payload: UiCommand) => void): Unsubscribe;
+  };
+  chrome: {
+    /** Reports the strip height and how far popovers extend below it. */
+    setMetrics(height: number, overlay: number | 'full'): Promise<void>;
   };
   rail: {
     setPanelWidth(width: number): Promise<void>;

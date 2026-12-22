@@ -33,10 +33,12 @@ else if (mode === 'miniplayer')
       <MiniPlayerApp />
     </Themed>,
   );
-else
+else {
+  document.documentElement.classList.add('fd-chrome-doc');
   root.render(
     <Themed>
       <ChromeApp />
       <ModalHost />
     </Themed>,
   );
+}

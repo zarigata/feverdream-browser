@@ -23,6 +23,8 @@ import type {
 } from '../shared/ipc';
 import type {
   AppNotification,
+  InstalledExtension,
+  ExtensionInstallResult,
   Bookmark,
   ClearBrowsingDataOptions,
   DownloadItem,
@@ -250,6 +252,16 @@ const api = {
     configure: (opts: { clientId?: string; history?: boolean; openTabs?: boolean; mods?: boolean; intervalMinutes?: number }) => invoke<SyncStatus>(IPC.syncConfigure, opts),
     onChanged: (cb: (s: SyncStatus) => void) => on<[SyncStatus]>(IPC.syncChanged, cb),
   },
+  extensions: {
+    list: () => invoke<InstalledExtension[]>(IPC.extensionsList),
+    installWebStore: (input: string) => invoke<ExtensionInstallResult>(IPC.extensionsInstallWebStore, input),
+    installFile: () => invoke<ExtensionInstallResult | null>(IPC.extensionsInstallFile),
+    loadUnpacked: () => invoke<ExtensionInstallResult | null>(IPC.extensionsLoadUnpacked),
+    remove: (id: string) => invoke<void>(IPC.extensionsRemove, id),
+    setEnabled: (id: string, enabled: boolean) => invoke<void>(IPC.extensionsSetEnabled, id, enabled),
+    openPopup: (id: string, anchor: { x: number; y: number; width: number; height: number }) => invoke<boolean>(IPC.extensionsOpenPopup, id, anchor),
+    onChanged: (cb: (list: InstalledExtension[]) => void) => on<[InstalledExtension[]]>(IPC.extensionsChanged, cb),
+  },
   mods: {
     list: () => invoke<InstalledMod[]>(IPC.modsList),
     installFile: (path?: string) => invoke<ModImportResult | null>(IPC.modsInstallFile, path),
@@ -310,6 +322,9 @@ const api = {
   },
   ui: {
     onCommand: (cb: (payload: import('../shared/ipc').UiCommand) => void) => on<[import('../shared/ipc').UiCommand]>(IPC.uiCommand, cb),
+  },
+  chrome: {
+    setMetrics: (height: number, overlay: number | 'full') => invoke<void>(IPC.chromeMetrics, height, overlay),
   },
   rail: {
     setPanelWidth: (width: number) => invoke<void>(IPC.railPanelSet, width),

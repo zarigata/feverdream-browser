@@ -16,7 +16,7 @@ interface Props {
 export function TabStrip({ tabs, groups, windowId, isPrivate, onNewTab }: Props) {
   const [dragId, setDragId] = useState<string | null>(null);
   const [dragOverId, setDragOverId] = useState<string | null>(null);
-  const [menuFor, setMenuFor] = useState<TabState | null>(null);
+  const [menuFor, setMenuFor] = useState<{ tab: TabState; x: number; y: number } | null>(null);
 
   const onDragStart = (e: DragEvent, tab: TabState) => {
     if (tab.isPinned) return;
@@ -87,7 +87,8 @@ export function TabStrip({ tabs, groups, windowId, isPrivate, onNewTab }: Props)
               }}
               onContextMenu={(e) => {
                 e.preventDefault();
-                setMenuFor(tab);
+                const r = e.currentTarget.getBoundingClientRect();
+                setMenuFor({ tab, x: e.clientX, y: Math.round(r.bottom + 4) });
               }}
               onDoubleClick={() => {
                 void fd.tabs.setPinned(tab.id, !tab.isPinned);
@@ -139,13 +140,13 @@ export function TabStrip({ tabs, groups, windowId, isPrivate, onNewTab }: Props)
         </button>
       </div>
       {menuFor && (
-        <TabMenu tab={menuFor} tabs={tabs} groups={groups} windowId={windowId} isPrivate={isPrivate} onClose={() => setMenuFor(null)} />
+        <TabMenu tab={menuFor.tab} at={menuFor} tabs={tabs} groups={groups} windowId={windowId} isPrivate={isPrivate} onClose={() => setMenuFor(null)} />
       )}
     </div>
   );
 }
 
-function TabMenu({ tab, tabs, groups, windowId, isPrivate, onClose }: { tab: TabState; tabs: TabState[]; groups: TabGroup[]; windowId: string; isPrivate: boolean; onClose: () => void }) {
+function TabMenu({ tab, at, tabs, groups, windowId, isPrivate, onClose }: { tab: TabState; at: { x: number; y: number }; tabs: TabState[]; groups: TabGroup[]; windowId: string; isPrivate: boolean; onClose: () => void }) {
   const item = (label: string, action: () => void, icon?: React.ReactNode) => (
     <button
       className="suggestion"
@@ -163,7 +164,7 @@ function TabMenu({ tab, tabs, groups, windowId, isPrivate, onClose }: { tab: Tab
   return (
     <>
       <div className="tab-menu-backdrop" onClick={onClose} />
-      <div className="tab-menu">
+      <div className="tab-menu" style={{ left: Math.max(8, Math.min(at.x, window.innerWidth - 288)), top: at.y }}>
         {item(tab.isPinned ? 'Unpin tab' : 'Pin tab', () => void fd.tabs.setPinned(tab.id, !tab.isPinned), <Pin size={16} strokeWidth={1.5} />)}
         {item(tab.isMuted ? 'Unmute tab' : 'Mute tab', () => void fd.tabs.setMuted(tab.id, !tab.isMuted), tab.isMuted ? <Volume2 size={16} strokeWidth={1.5} /> : <VolumeX size={16} strokeWidth={1.5} />)}
         {!tab.isSleeping && item('Put tab to sleep', () => void fd.tabs.sleep(tab.id), <Moon size={16} strokeWidth={1.5} />)}

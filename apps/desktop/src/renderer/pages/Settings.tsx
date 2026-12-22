@@ -15,20 +15,24 @@ import {
   Database,
   Info,
   Check,
+  Puzzle,
+  FolderOpen,
+  FileArchive,
 } from 'lucide-react';
-import type { ClearBrowsingDataOptions, FilterList, Settings } from '@shared/types';
+import type { ClearBrowsingDataOptions, FilterList, InstalledExtension, Settings } from '@shared/types';
 import { fd } from '../lib/fd';
 import { THEMES, resolveThemeId, themeDef } from '../lib/themes';
 import { DOH_PROVIDERS, resolveDohUrl } from '@shared/doh';
 import { parseLocalDnsRules } from '@shared/local-dns';
 import { BackForward, InlineToast, useInlineToast } from './shared';
 
-type TabId = 'appearance' | 'privacy' | 'shields' | 'passwords' | 'sync' | 'search' | 'downloads' | 'performance' | 'advanced' | 'about';
+type TabId = 'appearance' | 'privacy' | 'shields' | 'extensions' | 'passwords' | 'sync' | 'search' | 'downloads' | 'performance' | 'advanced' | 'about';
 
 const TABS: { id: TabId; label: string; icon: typeof Palette }[] = [
   { id: 'appearance', label: 'Appearance', icon: Palette },
   { id: 'privacy', label: 'Privacy & data', icon: Trash2 },
   { id: 'shields', label: 'Shields', icon: Shield },
+  { id: 'extensions', label: 'Extensions', icon: Puzzle },
   { id: 'passwords', label: 'Passwords & vault', icon: KeyRound },
   { id: 'sync', label: 'Sync', icon: Cloud },
   { id: 'search', label: 'Search & startup', icon: Search },
@@ -156,6 +160,7 @@ export function SettingsPage() {
       {section === 'appearance' && <AppearanceSection s={settings} update={update} show={show} />}
       {section === 'privacy' && <PrivacySection s={settings} update={update} show={show} />}
       {section === 'shields' && <ShieldsSection s={settings} update={update} show={show} />}
+      {section === 'extensions' && <ExtensionsSection show={show} />}
       {section === 'passwords' && <VaultSection s={settings} update={update} show={show} />}
       {section === 'sync' && <SyncSection s={settings} update={update} show={show} />}
       {section === 'search' && <SearchSection s={settings} update={update} />}
@@ -598,6 +603,107 @@ function ShieldsSection({ s, update, show }: { s: Settings; update: (p: Partial<
                         void fd.shields.setListEnabled(l.id, v).then(setLists);
                       }}
                     />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </div>
+    </>
+  );
+}
+
+/* ------------------------------ extensions ------------------------------ */
+
+function ExtensionsSection({ show }: { show: (t: string, k?: 'info' | 'success' | 'error') => void }) {
+  const [list, setList] = useState<InstalledExtension[]>([]);
+  const [storeInput, setStoreInput] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    void fd.extensions.list().then(setList);
+    return fd.extensions.onChanged(setList);
+  }, []);
+
+  const run = async (task: () => Promise<{ ok: true; extension: InstalledExtension } | { ok: false; error: string } | null>) => {
+    setBusy(true);
+    try {
+      const res = await task();
+      if (!res) return;
+      if (res.ok) {
+        show(`Installed ${res.extension.name} ${res.extension.version}`, 'success');
+        setStoreInput('');
+      } else {
+        show(res.error, 'error');
+      }
+    } catch (err) {
+      show((err as Error).message, 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <>
+      <div className="section-title">Add extensions</div>
+      <div className="card">
+        <div className="field">
+          <label htmlFor="ext-store">Chrome Web Store link or extension id</label>
+          <div className="row" style={{ gap: 8 }}>
+            <input
+              id="ext-store"
+              className="input"
+              style={{ flex: 1, minWidth: 0 }}
+              placeholder="https://chromewebstore.google.com/detail/…"
+              value={storeInput}
+              onChange={(e) => setStoreInput(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && storeInput.trim() && !busy) void run(() => fd.extensions.installWebStore(storeInput));
+              }}
+            />
+            <button className="btn primary" disabled={busy || !storeInput.trim()} onClick={() => void run(() => fd.extensions.installWebStore(storeInput))}>
+              {busy ? 'Installing…' : 'Install'}
+            </button>
+          </div>
+        </div>
+        <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+          <button className="btn sm" disabled={busy} onClick={() => void run(() => fd.extensions.installFile())}>
+            <FileArchive size={16} /> Install .crx / .zip
+          </button>
+          <button className="btn sm" disabled={busy} onClick={() => void run(() => fd.extensions.loadUnpacked())}>
+            <FolderOpen size={16} /> Load unpacked folder
+          </button>
+        </div>
+        <div className="faint" style={{ fontSize: 12, marginTop: 10 }}>
+          Content scripts, background workers, storage and toolbar popups work. Some Chrome-only APIs (context menus, side panel) are not available yet.
+        </div>
+      </div>
+
+      <div className="section-title">Installed</div>
+      <div className="card">
+        {list.length === 0 ? (
+          <div className="empty">No extensions installed.</div>
+        ) : (
+          <table className="list">
+            <tbody>
+              {list.map((x) => (
+                <tr key={x.id}>
+                  <td style={{ width: 40 }}>
+                    {x.icon ? <img src={x.icon} alt="" width={28} height={28} style={{ display: 'block', borderRadius: 6 }} /> : <Puzzle size={24} />}
+                  </td>
+                  <td style={{ minWidth: 0 }}>
+                    <div style={{ fontWeight: 500 }}>
+                      {x.name} <span className="faint mono" style={{ fontSize: 12 }}>{x.version}</span>
+                    </div>
+                    {x.description && <div className="faint" style={{ fontSize: 12, overflowWrap: 'anywhere' }}>{x.description}</div>}
+                    {x.error && <div style={{ fontSize: 12, color: 'var(--fd-danger, #ff6b6b)' }}>Failed to load: {x.error}</div>}
+                  </td>
+                  <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
+                    <Switch label={`Enable ${x.name}`} on={x.enabled} onChange={(v) => void fd.extensions.setEnabled(x.id, v)} />
+                    <button className="btn sm ghost" style={{ marginLeft: 8 }} aria-label={`Remove ${x.name}`} onClick={() => void fd.extensions.remove(x.id)}>
+                      <Trash2 size={16} />
+                    </button>
                   </td>
                 </tr>
               ))}

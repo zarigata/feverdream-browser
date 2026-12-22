@@ -38,6 +38,8 @@ import { ThemePopover } from './ThemePopover';
 import { cx, displayUrl, fd, isMac, playSound, configureSounds, applyTheme } from '../lib/fd';
 import { THEMES, resolveThemeId } from '../lib/themes';
 import { TitleBar } from './TitleBar';
+import { useChromeMetrics } from './chromeMetrics';
+import { ExtensionsMenu } from './ExtensionsMenu';
 import { GROUP_COLORS } from '../lib/groups';
 
 export function ChromeApp() {
@@ -58,6 +60,8 @@ export function ChromeApp() {
   const [themeOpen, setThemeOpen] = useState(false);
   const findInputRef = useRef<HTMLInputElement>(null);
   const omniboxFocusRef = useRef<HTMLDivElement>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
+  useChromeMetrics(rootRef);
 
   const pushToast = useCallback((t: Omit<ToastItem, 'id'>) => {
     const id = Math.random().toString(36).slice(2);
@@ -306,7 +310,7 @@ export function ChromeApp() {
   );
 
   return (
-    <div className="chrome-root" role="application" aria-label="FeverDream browser controls">
+    <div ref={rootRef} className="chrome-root" role="application" aria-label="FeverDream browser controls">
       <TitleBar
         title={activeTab?.title ?? (isPrivate ? 'Private window' : 'New tab')}
         windowId={windowId}
@@ -358,6 +362,7 @@ export function ChromeApp() {
 
         <div className="toolbar-nav">
           <BookmarkStar tab={activeTab} />
+          <ExtensionsMenu onManage={() => void openUrl('feverdream://settings#extensions')} />
           <div className="popover-anchor">
             <button className="icon-btn" title="Downloads" aria-label="Downloads" onClick={() => setDownloadOpen((v) => !v)}>
               <Download size={16} strokeWidth={1.5} />

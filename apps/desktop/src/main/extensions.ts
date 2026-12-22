@@ -1,0 +1,307 @@
+// Chrome extension support on top of Electron's built-in extension system
+// (`session.extensions`). Extensions are stored unpacked under
+// <userData>/extensions/<id>/ and re-loaded into the browsing session at
+// every launch (Electron does not persist loaded extensions).
+import fs from 'node:fs';
+import path from 'node:path';
+import { StateFile } from './state';
+import { log } from './logger';
+import {
+  MAX_PACKAGE_BYTES, isValidExtensionDirId, localExtensionId, localizeMessage, parseWebStoreId,
+  planExtraction, unwrapCrx, validateExtensionManifest, webStoreDownloadUrl,
+  type ExtensionManifestInfo,
+} from './extension-package';
+import type { InstalledExtension, ExtensionInstallResult } from '../shared/types';
+
+/** The slice of Electron's Session the service needs (fakeable in tests). */
+export interface ExtensionSessionLike {
+  extensions?: {
+    loadExtension(dir: string, opts?: { allowFileAccess?: boolean }): Promise<{ id: string }>;
+    removeExtension(id: string): void;
+  };
+  loadExtension?(dir: string, opts?: { allowFileAccess?: boolean }): Promise<{ id: string }>;
+  removeExtension?(id: string): void;
+}
+
+interface StoredExtension {
+  id: string;
+  enabled: boolean;
+  source: InstalledExtension['source'];
+  installedAt: number;
+}
+
+interface Index {
+  version: 1;
+  extensions: StoredExtension[];
+}
+
+export interface ExtensionsServiceOptions {
+  dir: string;
+  getSession: () => ExtensionSessionLike;
+  chromeVersion: string;
+  fetchImpl?: typeof fetch;
+  onChanged?: (list: InstalledExtension[]) => void;
+}
+
+export class ExtensionsService {
+  private readonly dir: string;
+  private readonly state: StateFile<Index>;
+  /** Our directory id -> Electron runtime extension id. */
+  private readonly loaded = new Map<string, string>();
+  private readonly errors = new Map<string, string>();
+
+  constructor(private readonly opts: ExtensionsServiceOptions) {
+    this.dir = opts.dir;
+    this.state = new StateFile<Index>(path.join(opts.dir, 'extensions.json'), { version: 1, extensions: [] }, (raw) => {
+      const list = (raw as Partial<Index>)?.extensions;
+      if (!Array.isArray(list)) return null;
+      const seen = new Set<string>();
+      const extensions = list.filter((e): e is StoredExtension => {
+        if (!e || typeof e !== 'object' || !isValidExtensionDirId(e.id) || seen.has(e.id)) return false;
+        seen.add(e.id);
+        return true;
+      }).map((e): StoredExtension => ({
+        id: e.id,
+        enabled: e.enabled !== false,
+        source: e.source === 'webstore' || e.source === 'folder' ? e.source : 'file',
+        installedAt: typeof e.installedAt === 'number' ? e.installedAt : 0,
+      }));
+      return { version: 1 as const, extensions };
+    });
+  }
+
+  async init(): Promise<void> {
+    fs.mkdirSync(this.dir, { recursive: true });
+    this.reapStaging();
+    // Drop index entries whose files vanished (manual deletion, crash mid-install).
+    const present = this.state.get().extensions.filter((e) => this.readManifest(e.id) !== null);
+    if (present.length !== this.state.get().extensions.length) this.state.set({ version: 1, extensions: present });
+    for (const e of present) if (e.enabled) await this.load(e.id);
+  }
+
+  list(): InstalledExtension[] {
+    return this.state.get().extensions.flatMap((e) => {
+      const info = this.readManifest(e.id);
+      if (!info) return [];
+      const electronId = this.loaded.get(e.id) ?? null;
+      return [{
+        id: e.id,
+        name: info.name,
+        version: info.version,
+        description: info.description,
+        enabled: e.enabled,
+        source: e.source,
+        installedAt: e.installedAt,
+        hasPopup: info.popup !== null,
+        icon: this.iconDataUrl(e.id, info),
+        running: electronId !== null,
+        error: this.errors.get(e.id) ?? null,
+      }];
+    });
+  }
+
+  async installFromWebStore(input: string): Promise<ExtensionInstallResult> {
+    const storeId = parseWebStoreId(input);
+    if (!storeId) return { ok: false, error: 'Enter a Chrome Web Store link or a 32-letter extension id' };
+    const fetchImpl = this.opts.fetchImpl ?? fetch;
+    let buf: Buffer;
+    try {
+      const res = await fetchImpl(webStoreDownloadUrl(storeId, this.opts.chromeVersion), { signal: AbortSignal.timeout(60_000), redirect: 'follow' });
+      if (!res.ok) return { ok: false, error: `Web Store download failed (HTTP ${res.status})` };
+      const length = Number(res.headers.get('content-length') ?? 0);
+      if (length > MAX_PACKAGE_BYTES) return { ok: false, error: 'extension package exceeds 100 MB' };
+      buf = Buffer.from(await res.arrayBuffer());
+    } catch (err) {
+      return { ok: false, error: `Web Store download failed: ${(err as Error).message}` };
+    }
+    if (buf.length === 0) return { ok: false, error: 'Extension not available from the Web Store (it may be removed or region-locked)' };
+    return this.installPackage(buf, 'webstore', storeId);
+  }
+
+  async installFromFile(file: string): Promise<ExtensionInstallResult> {
+    let buf: Buffer;
+    try {
+      const stat = fs.statSync(file);
+      if (stat.size > MAX_PACKAGE_BYTES) return { ok: false, error: 'extension package exceeds 100 MB' };
+      buf = fs.readFileSync(file);
+    } catch (err) {
+      return { ok: false, error: `unable to read file: ${(err as Error).message}` };
+    }
+    return this.installPackage(buf, 'file', null);
+  }
+
+  async installFromFolder(folder: string): Promise<ExtensionInstallResult> {
+    let raw: unknown;
+    try {
+      raw = JSON.parse(fs.readFileSync(path.join(folder, 'manifest.json'), 'utf8').replace(/^\uFEFF/, ''));
+    } catch {
+      return { ok: false, error: 'the folder has no readable manifest.json' };
+    }
+    const manifest = validateExtensionManifest(raw);
+    if (!manifest.ok) return manifest;
+    const id = localExtensionId(manifest.value.name);
+    const staging = this.stagingDir(id);
+    try {
+      fs.cpSync(folder, staging, { recursive: true, dereference: false, filter: (src) => !path.basename(src).startsWith('._') });
+    } catch (err) {
+      fs.rmSync(staging, { recursive: true, force: true });
+      return { ok: false, error: `copy failed: ${(err as Error).message}` };
+    }
+    return this.commit(id, staging, 'folder');
+  }
+
+  async remove(id: string): Promise<void> {
+    if (!isValidExtensionDirId(id)) return;
+    this.unload(id);
+    this.state.update((s) => ({ version: 1, extensions: s.extensions.filter((e) => e.id !== id) }));
+    fs.rmSync(path.join(this.dir, id), { recursive: true, force: true });
+    this.errors.delete(id);
+    this.emit();
+  }
+
+  async setEnabled(id: string, enabled: boolean): Promise<void> {
+    const entry = this.state.get().extensions.find((e) => e.id === id);
+    if (!entry || entry.enabled === enabled) return;
+    this.state.update((s) => ({ version: 1, extensions: s.extensions.map((e) => (e.id === id ? { ...e, enabled } : e)) }));
+    if (enabled) await this.load(id);
+    else this.unload(id);
+    this.emit();
+  }
+
+  /** chrome-extension:// URL of the toolbar popup, when the extension is running and has one. */
+  popupUrl(id: string): string | null {
+    const electronId = this.loaded.get(id);
+    const info = this.readManifest(id);
+    if (!electronId || !info?.popup) return null;
+    return `chrome-extension://${electronId}/${info.popup}`;
+  }
+
+  /* ------------------------------ internals ----------------------------- */
+
+  private async installPackage(buf: Buffer, source: InstalledExtension['source'], storeId: string | null): Promise<ExtensionInstallResult> {
+    const zip = unwrapCrx(buf);
+    if (!zip.ok) return zip;
+    const plan = planExtraction(zip.value);
+    if (!plan.ok) return plan;
+    const manifest = validateExtensionManifest(plan.value.manifestRaw);
+    if (!manifest.ok) return manifest;
+    const id = storeId ?? localExtensionId(manifest.value.name);
+    const staging = this.stagingDir(id);
+    try {
+      for (const f of plan.value.files) {
+        const target = path.join(staging, f.name);
+        fs.mkdirSync(path.dirname(target), { recursive: true });
+        fs.writeFileSync(target, f.data);
+      }
+    } catch (err) {
+      fs.rmSync(staging, { recursive: true, force: true });
+      return { ok: false, error: `extraction failed: ${(err as Error).message}` };
+    }
+    return this.commit(id, staging, source);
+  }
+
+  /** Swaps a fully written staging dir into place, so a failed update never breaks the installed copy. */
+  private async commit(id: string, staging: string, source: InstalledExtension['source']): Promise<ExtensionInstallResult> {
+    const final = path.join(this.dir, id);
+    const backup = `${final}.old-${Date.now()}`;
+    this.unload(id);
+    try {
+      if (fs.existsSync(final)) fs.renameSync(final, backup);
+      fs.renameSync(staging, final);
+    } catch (err) {
+      fs.rmSync(staging, { recursive: true, force: true });
+      if (fs.existsSync(backup) && !fs.existsSync(final)) fs.renameSync(backup, final);
+      return { ok: false, error: `install failed: ${(err as Error).message}` };
+    }
+    fs.rmSync(backup, { recursive: true, force: true });
+    const previous = this.state.get().extensions.find((e) => e.id === id);
+    const entry: StoredExtension = { id, enabled: previous?.enabled ?? true, source, installedAt: Date.now() };
+    this.state.update((s) => ({ version: 1, extensions: [...s.extensions.filter((e) => e.id !== id), entry] }));
+    if (entry.enabled) await this.load(id);
+    this.emit();
+    const installed = this.list().find((e) => e.id === id);
+    return installed ? { ok: true, extension: installed } : { ok: false, error: 'installed extension could not be read back' };
+  }
+
+  private async load(id: string): Promise<void> {
+    const ses = this.opts.getSession();
+    const loader = ses.extensions?.loadExtension.bind(ses.extensions) ?? ses.loadExtension?.bind(ses);
+    if (!loader) {
+      this.errors.set(id, 'this Electron build has no extension support');
+      return;
+    }
+    try {
+      const ext = await loader(path.join(this.dir, id), { allowFileAccess: false });
+      this.loaded.set(id, ext.id);
+      this.errors.delete(id);
+    } catch (err) {
+      const message = (err as Error).message;
+      this.errors.set(id, message);
+      log.warn(`extension ${id} failed to load:`, message);
+    }
+  }
+
+  private unload(id: string): void {
+    const electronId = this.loaded.get(id);
+    if (!electronId) return;
+    const ses = this.opts.getSession();
+    try {
+      if (ses.extensions) ses.extensions.removeExtension(electronId);
+      else ses.removeExtension?.(electronId);
+    } catch (err) {
+      log.warn(`extension ${id} failed to unload:`, (err as Error).message);
+    }
+    this.loaded.delete(id);
+  }
+
+  private readManifest(id: string): ExtensionManifestInfo | null {
+    const root = path.join(this.dir, id);
+    try {
+      const raw = JSON.parse(fs.readFileSync(path.join(root, 'manifest.json'), 'utf8').replace(/^\uFEFF/, ''));
+      const v = validateExtensionManifest(raw);
+      if (!v.ok) return null;
+      const info = v.value;
+      if (info.defaultLocale && (info.name.startsWith('__MSG_') || info.description.startsWith('__MSG_'))) {
+        try {
+          const messages = JSON.parse(fs.readFileSync(path.join(root, '_locales', info.defaultLocale, 'messages.json'), 'utf8').replace(/^\uFEFF/, ''));
+          return { ...info, name: localizeMessage(info.name, messages), description: localizeMessage(info.description, messages) };
+        } catch {
+          /* fall back to raw keys */
+        }
+      }
+      return info;
+    } catch {
+      return null;
+    }
+  }
+
+  private iconDataUrl(id: string, info: ExtensionManifestInfo): string | null {
+    const sizes = Object.keys(info.icons).map(Number).sort((a, b) => a - b);
+    const pick = sizes.find((s) => s >= 32) ?? sizes[sizes.length - 1];
+    if (pick === undefined) return null;
+    const rel = info.icons[String(pick)];
+    const mime = rel.toLowerCase().endsWith('.svg') ? 'image/svg+xml' : rel.toLowerCase().endsWith('.webp') ? 'image/webp' : 'image/png';
+    try {
+      const data = fs.readFileSync(path.join(this.dir, id, rel));
+      return data.length <= 512 * 1024 ? `data:${mime};base64,${data.toString('base64')}` : null;
+    } catch {
+      return null;
+    }
+  }
+
+  private stagingDir(id: string): string {
+    const staging = path.join(this.dir, `.staging-${id}-${process.pid}-${Date.now()}`);
+    fs.mkdirSync(staging, { recursive: true });
+    return staging;
+  }
+
+  private reapStaging(): void {
+    for (const name of fs.readdirSync(this.dir)) {
+      if (name.startsWith('.staging-') || /\.old-\d+$/.test(name)) fs.rmSync(path.join(this.dir, name), { recursive: true, force: true });
+    }
+  }
+
+  private emit(): void {
+    this.opts.onChanged?.(this.list());
+  }
+}

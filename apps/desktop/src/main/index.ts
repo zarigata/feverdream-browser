@@ -32,6 +32,7 @@ import { VaultServiceImpl } from './vault';
 import { SyncServiceImpl } from './sync';
 import { DownloadManager } from './downloads-manager';
 import { registerIpcHandlers } from './ipc';
+import { ExtensionsService } from './extensions';
 import { registerContentBridge, AutofillCache } from './content-bridge';
 import { configureSessionHardening, wirePermissionPrompts } from './security';
 import { createPendingRegistry } from './permissions-pending';
@@ -359,6 +360,16 @@ async function boot(): Promise<void> {
     ensureProtocolForSession(s);
   };
 
+  // Chrome extensions live in the persistent browsing session (Electron
+  // cannot load extensions into in-memory/private partitions).
+  const extensions = new ExtensionsService({
+    dir: path.join(userData, 'extensions'),
+    getSession: () => normalSession,
+    chromeVersion: process.versions.chrome,
+    onChanged: (list) => context.windows?.broadcast(IPC.extensionsChanged, list),
+  });
+  await extensions.init().catch((err) => log.warn('extensions init failed', (err as Error).message));
+
   // Downloads: attach the tracker to both sessions.
   downloadsManager = new DownloadManager(context);
   downloadsManager.attach(normalSession);
@@ -447,6 +458,8 @@ async function boot(): Promise<void> {
       windows?.saveSession();
       app.quit();
     },
+    extensions,
+    extensionSession: () => normalSession,
     appRelaunch: () => {
       windows?.setQuitting(true);
       windows?.saveSession();

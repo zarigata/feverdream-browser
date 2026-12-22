@@ -615,12 +615,18 @@ textarea.input {
 
 /* ----------------------------- Chrome shell ----------------------------- */
 
+/* The chrome view is transparent and only as tall as its strip; it grows
+   over the page while a popover or modal is open (see chromeMetrics.ts). */
+html.fd-chrome-doc,
+html.fd-chrome-doc body {
+  background: transparent;
+}
 .chrome-root {
   display: flex;
   flex-direction: column;
-  height: 100vh;
   background: var(--fd-bg);
-  overflow: hidden;
+  overflow-x: clip;
+  overflow-y: visible;
 }
 
 /* Custom titlebar row that replaces the OS frame on Windows / Linux.
@@ -1317,7 +1323,7 @@ textarea.input {
 
 .permission-toast {
   position: fixed;
-  top: 56px;
+  top: calc(var(--fd-chrome-h, 96px) + 8px);
   left: 50%;
   transform: translateX(-50%);
   z-index: 100;
@@ -1340,7 +1346,7 @@ textarea.input {
 .toast-stack {
   position: fixed;
   right: 16px;
-  bottom: 16px;
+  top: calc(var(--fd-chrome-h, 96px) + 12px);
   z-index: 90;
   display: flex;
   flex-direction: column;
@@ -2423,6 +2429,14 @@ table.list th.num {
   margin: 12px 0 0;
   font-size: 13px;
   color: var(--fd-text-dim);
+}
+.extensions-popover {
+  width: 260px;
+  padding: 4px;
+}
+.extensions-popover .suggestion:disabled {
+  opacity: 0.5;
+  cursor: default;
 }
 .download-popover {
   width: 400px;
