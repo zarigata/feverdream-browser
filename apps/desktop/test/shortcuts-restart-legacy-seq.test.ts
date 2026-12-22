@@ -43,6 +43,26 @@ describe('ShortcutsRepo restart / legacy sequence', () => {
     db2.close();
   });
 
+  it('add on empty table takes order 0; gap after deletion is not filled', () => {
+    const { p } = freshDb();
+    const db1 = new Db(p);
+    const repo1 = new ShortcutsRepo(ctx(db1));
+    db1.run('DELETE FROM newtab_shortcuts');
+    const a = repo1.add({ title: 'A', url: 'https://a.example/' });
+    const b = repo1.add({ title: 'B', url: 'https://b.example/' });
+    const c = repo1.add({ title: 'C', url: 'https://c.example/' });
+    // list() omits sort_order by design; read it raw.
+    const orders = () => db1.all<{ sort_order: number }>('SELECT sort_order FROM newtab_shortcuts ORDER BY sort_order ASC').map((r) => r.sort_order);
+    expect(orders()).toEqual([0, 1, 2]);
+    repo1.remove(b.id); // gap at 1
+    repo1.add({ title: 'D', url: 'https://d.example/' });
+    expect(repo1.list().map((s) => s.url)).toEqual(['https://a.example/', 'https://c.example/', 'https://d.example/']);
+    expect(orders()).toEqual([0, 2, 3]); // MAX+1, gap preserved
+    expect(a.id).toBeTruthy();
+    expect(c.id).toBeTruthy();
+    db1.close();
+  });
+
   it('restart preserves sort_order and canonical-key upsert still dedupes', () => {
     const { p } = freshDb();
     const db1 = new Db(p);
