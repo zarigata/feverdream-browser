@@ -342,6 +342,7 @@ export class TabManager implements TabManagerContract {
     const oldWindow = tab.windowId;
     const oldIds = this.order.get(oldWindow) ?? [];
     const wasActive = this.activeTab.get(oldWindow) === tabId;
+    const oldIndex = oldIds.indexOf(tabId);
     this.order.set(oldWindow, oldIds.filter((id) => id !== tabId));
     const newIds = this.order.get(windowId) ?? [];
     const insertAt = typeof index === 'number' ? Math.max(0, Math.min(index, newIds.length)) : newIds.length;
@@ -363,8 +364,12 @@ export class TabManager implements TabManagerContract {
 
     if (wasActive) {
       const remaining = this.order.get(oldWindow) ?? [];
-      if (remaining.length > 0) await this.activate(remaining[0], oldWindow);
-      else await this.windows.close(oldWindow);
+      const nextId = remaining[Math.min(Math.max(oldIndex, 0), remaining.length - 1)];
+      if (nextId) await this.activate(nextId, oldWindow);
+      else {
+        this.activeTab.set(oldWindow, null);
+        await this.windows.close(oldWindow);
+      }
     } else {
       this.windows.applyLayout(oldWindow);
     }
