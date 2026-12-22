@@ -231,12 +231,16 @@ export function mergeBundles(local: SyncRecord[], remote: SyncRecord[]): SyncRec
     // Every other non-deleted password that is not the winner and does not
     // come from the winner's device is preserved as a conflict copy.
     // Same-device supersession stays silent.
-    const winner = group.reduce((best, r) => {
-      const rel = compareClocks(r.clock, best.clock);
-      if (rel === 'after') return r;
-      if (rel === 'before') return best;
-      return compareWinner(r, best) > 0 ? r : best;
-    }, group[0]!);
+    // A single pairwise reduce is order-dependent when every pair is
+    // concurrent (the winner can change with the seed). Use a total order
+    // that is independent of group order: a record that dominates *all*
+    // others wins outright; otherwise the maximum under compareWinner.
+    const dominatesAll = (r: SyncRecord) =>
+      group.every((other) => other === r || compareClocks(r.clock, other.clock) === 'after');
+    const dominant = group.find(dominatesAll);
+    const winner =
+      dominant ??
+      group.reduce((best, r) => (compareWinner(r, best) > 0 ? r : best), group[0]!);
     out.push(winner);
     if (winner.collection === 'passwords' && !winner.deleted) {
       const wLatest = latestDeviceEntry(winner.clock);
