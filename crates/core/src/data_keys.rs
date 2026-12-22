@@ -165,6 +165,42 @@ mod tests {
     }
 
     #[test]
+    fn decode_entities_parity_with_ts_oracle() {
+        // Golden table generated from the TS decodeEntities implementation
+        // (post surrogate-range fix) over a fixed corpus: numeric boundaries
+        // 0/1/55295/55296/57343/57344/0x10FFFF/0x110000/u32::MAX, named
+        // entities, case variants, and malformed inputs.
+        let cases: &[(&str, &str)] = &[
+            ("&#0;", "&#0;"), ("&#x0;", "&#x0;"),
+            ("&#1;", "\u{1}"), ("&#x1;", "\u{1}"),
+            ("&#9;", "\t"), ("&#x9;", "\t"),
+            ("&#32;", " "), ("&#x20;", " "),
+            ("&#39;", "'"), ("&#x27;", "'"),
+            ("&#65;", "A"), ("&#x41;", "A"),
+            ("&#96;", "`"), ("&#x60;", "`"),
+            ("&#97;", "a"), ("&#x61;", "a"),
+            ("&#128512;", "\u{1F600}"), ("&#x1f600;", "\u{1F600}"),
+            ("&#55295;", "\u{d7ff}"), ("&#xd7ff;", "\u{d7ff}"),
+            ("&#55296;", "&#55296;"), ("&#xd800;", "&#xd800;"),
+            ("&#57343;", "&#57343;"), ("&#xdfff;", "&#xdfff;"),
+            ("&#57344;", "\u{e000}"), ("&#xe000;", "\u{e000}"),
+            ("&#65535;", "\u{ffff}"), ("&#xffff;", "\u{ffff}"),
+            ("&#1114111;", "\u{10ffff}"), ("&#x10ffff;", "\u{10ffff}"),
+            ("&#1114112;", "&#1114112;"), ("&#x110000;", "&#x110000;"),
+            ("&#4294967295;", "&#4294967295;"), ("&#x100000000;", "&#x100000000;"),
+            ("&quot;", "\""), ("&apos;", "'"), ("&lt;", "<"), ("&gt;", ">"),
+            ("&amp;", "&"), ("&LT;", "<"), ("&AMP;", "&"),
+            ("&unknown;", "&unknown;"), ("&;", "&;"),
+            ("&amp;lt;", "&lt;"), ("a & b", "a & b"), ("x&#65y", "x&#65y"),
+            ("&#;", "&#;"), ("&#x;", "&#x;"), ("&#X41;", "A"),
+            ("&# 65;", "&# 65;"), ("&lt;tag&gt;", "<tag>"),
+        ];
+        for (input, expected) in cases {
+            assert_eq!(decode_entities(input), *expected, "input {input:?}");
+        }
+    }
+
+    #[test]
     fn slugs_and_html() {
         assert_eq!(slugify("  Hello World!  "), "hello-world");
         assert_eq!(slugify("---"), "app");
