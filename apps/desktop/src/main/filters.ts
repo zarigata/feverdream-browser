@@ -54,10 +54,11 @@ export function listsDirFor(cacheDir: string): string {
   return path.join(cacheDir, 'lists');
 }
 
+const safeListId = (id: string) => id.replace(/[^a-z0-9._-]/gi, '_');
+
 export function listCachePath(cacheDir: string, id: string): string {
   // List ids come from trusted defaults, but sanitize anyway.
-  const safe = id.replace(/[^a-z0-9._-]/gi, '_');
-  return path.join(listsDirFor(cacheDir), `${safe}.txt`);
+  return path.join(listsDirFor(cacheDir), `${safeListId(id)}.txt`);
 }
 
 export function readCachedList(cacheDir: string, id: string): string | null {
@@ -92,6 +93,15 @@ export function listCacheStamp(cacheDir: string, id: string): { mtimeMs: number;
  * entries are kept after the default ones; the default URL/name always wins
  * for known ids so an old cache can't redirect a built-in list elsewhere.
  */
+/** Saved stats from disk; impossible values are dropped so the next rebuild recounts. */
+function savedStats(s: Partial<FilterList> | undefined): Pick<FilterList, 'sha256' | 'lastUpdated' | 'ruleCount'> {
+  return {
+    ...(typeof s?.sha256 === 'string' ? { sha256: s.sha256 } : {}),
+    ...(Number.isSafeInteger(s?.lastUpdated) && s!.lastUpdated! > 0 ? { lastUpdated: s!.lastUpdated } : {}),
+    ...(Number.isSafeInteger(s?.ruleCount) && s!.ruleCount! >= 0 ? { ruleCount: s!.ruleCount } : {}),
+  };
+}
+
 export function normalizeFilterLists(saved: unknown): FilterList[] {
   const savedById = new Map<string, Partial<FilterList>>();
   if (Array.isArray(saved)) {
@@ -112,25 +122,26 @@ export function normalizeFilterLists(saved: unknown): FilterList[] {
       url: def.url,
       enabled: typeof s?.enabled === 'boolean' ? s.enabled : def.enabled,
       default: true,
-      ...(typeof s?.sha256 === 'string' ? { sha256: s.sha256 } : {}),
-      ...(typeof s?.lastUpdated === 'number' ? { lastUpdated: s.lastUpdated } : {}),
-      ...(typeof s?.ruleCount === 'number' ? { ruleCount: s.ruleCount } : {}),
+      ...savedStats(s),
     });
   }
+  // Ids sharing a cache file (case-insensitive disks included) would overwrite each other's rules.
+  const cacheKeys = new Set(DEFAULT_FILTER_LISTS.map((d) => safeListId(d.id).toLowerCase()));
   for (const [id, s] of savedById) {
     if (seen.has(id)) continue;
     // Saved lists are untrusted: only https on a public host, never loopback,
     // RFC1918, link-local/metadata or .local hosts (SSRF via sync payload).
     if (typeof s.url !== 'string' || !isPublicHttpsUrl(s.url)) continue;
+    const key = safeListId(id).toLowerCase();
+    if (cacheKeys.has(key)) continue;
+    cacheKeys.add(key);
     result.push({
       id,
       name: typeof s.name === 'string' && s.name ? s.name : id,
       url: s.url,
       enabled: typeof s.enabled === 'boolean' ? s.enabled : true,
       default: false,
-      ...(typeof s.sha256 === 'string' ? { sha256: s.sha256 } : {}),
-      ...(typeof s.lastUpdated === 'number' ? { lastUpdated: s.lastUpdated } : {}),
-      ...(typeof s.ruleCount === 'number' ? { ruleCount: s.ruleCount } : {}),
+      ...savedStats(s),
     });
   }
   return result;
