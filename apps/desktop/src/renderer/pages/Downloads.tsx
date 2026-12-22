@@ -66,7 +66,7 @@ export function DownloadsPage() {
 
   const renderRow = (d: DownloadItem) => (
     <tr key={d.id}>
-      <td style={{ width: 34 }}>
+      <td className="dl-secondary" style={{ width: 34 }}>
         {d.state === 'completed' ? (
           <CheckCircle2 size={16} strokeWidth={1.5} style={{ color: 'var(--fd-good)' }} />
         ) : d.state === 'progressing' || d.state === 'paused' ? (
@@ -76,10 +76,10 @@ export function DownloadsPage() {
         )}
       </td>
       <td>
-        <div className="row-title" style={{ maxWidth: 360 }} title={d.filename}>
+        <div className="row-title" style={{ maxWidth: 'min(360px, 30vw)' }} title={d.filename}>
           {d.filename}
         </div>
-        <div className="row-sub" style={{ maxWidth: 420 }} title={d.url}>
+        <div className="row-sub" style={{ maxWidth: 'min(420px, 30vw)' }} title={d.url}>
           {d.url}
         </div>
         {d.state === 'progressing' && (
@@ -89,10 +89,10 @@ export function DownloadsPage() {
         )}
       </td>
       <td>{statePill(d.state)}</td>
-      <td className="mono" style={{ whiteSpace: 'nowrap' }}>
+      <td className="mono dl-secondary" style={{ whiteSpace: 'nowrap' }}>
         {d.totalBytes > 0 ? `${formatBytes(d.receivedBytes)} / ${formatBytes(d.totalBytes)}` : formatBytes(d.receivedBytes)}
       </td>
-      <td className="faint mono" style={{ whiteSpace: 'nowrap', fontSize: 12 }}>
+      <td className="faint mono dl-secondary" style={{ whiteSpace: 'nowrap', fontSize: 12 }}>
         {formatDate(d.startTime)}
       </td>
       <td>
@@ -190,7 +190,7 @@ export function DownloadsPage() {
             <div className="card" style={{ padding: 0, overflow: 'hidden', marginBottom: 16 }}>
               <div className="card-table-head">In progress</div>
               <div style={{ overflowX: 'auto' }}>
-                <table className="list">
+                <table className="list dl-list">
                   <tbody>{active.map(renderRow)}</tbody>
                 </table>
               </div>
@@ -199,14 +199,14 @@ export function DownloadsPage() {
           {rest.length > 0 && (
             <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
               <div style={{ overflowX: 'auto' }}>
-                <table className="list">
+                <table className="list dl-list">
                   <thead>
                     <tr>
-                      <th />
+                      <th className="dl-secondary" />
                       <th>File</th>
                       <th>Status</th>
-                      <th>Size</th>
-                      <th>Started</th>
+                      <th className="dl-secondary">Size</th>
+                      <th className="dl-secondary">Started</th>
                       <th style={{ textAlign: 'right' }}>Actions</th>
                     </tr>
                   </thead>

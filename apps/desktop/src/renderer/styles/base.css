@@ -1522,6 +1522,11 @@ table.list td {
   border-bottom: 1px solid var(--fd-border);
   vertical-align: middle;
 }
+/* Narrow views keep name, status and actions on screen instead of scrolling them away. */
+@media (max-width: 640px) {
+  table.dl-list .dl-secondary { display: none; }
+  table.dl-list th, table.dl-list td { padding-left: 8px; padding-right: 8px; }
+}
 table.list tbody tr:last-child td {
   border-bottom: 0;
 }
