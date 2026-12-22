@@ -27,6 +27,7 @@ import type { VaultRecord } from './db';
 import type { GoogleAccountInfo, Settings, SyncStatus } from '../shared/types';
 import { DEFAULT_SETTINGS } from '../shared/defaults';
 import { getSafeStorage, isKeychainAvailable, type VaultMeta } from './vault';
+import { rustCore } from './rust-core';
 import {
   fetchUserInfo,
   refreshAccessToken,
@@ -984,6 +985,21 @@ export class SyncServiceImpl implements SyncServiceContract {
         try {
           const content = await drive.getFileContent(file.id);
           if (!content) continue;
+          const core = rustCore();
+          if (core) {
+            // Rust fast path: validate + merge in one native call; fall back
+            // to the pure-TS implementation on any error.
+            try {
+              const out = JSON.parse(core.mergeBundleIntoLocal(JSON.stringify(merged), content)) as {
+                merged: SyncRecord[];
+                changed: boolean;
+              };
+              merged = out.merged;
+              continue;
+            } catch (err) {
+              log.warn(`[sync] rust merge failed, falling back to TS for ${file.name}:`, (err as Error).message);
+            }
+          }
           const bundle = decodeBundle(content);
           merged = mergeBundleIntoLocal(merged, bundle, deviceId).merged;
         } catch (err) {
