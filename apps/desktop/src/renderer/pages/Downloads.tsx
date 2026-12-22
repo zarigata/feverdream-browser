@@ -151,7 +151,7 @@ export function DownloadsPage() {
           <BackForward />
           <div>
             <h1 className="page-title">Downloads</h1>
-            <div className="page-sub">{items.length} files · saved directly to disk and never uploaded</div>
+            <div className="page-sub">{items.length} file{items.length === 1 ? '' : 's'} · saved directly to disk and never uploaded</div>
           </div>
         </div>
         <div className="row wrap" style={{ gap: 8 }}>

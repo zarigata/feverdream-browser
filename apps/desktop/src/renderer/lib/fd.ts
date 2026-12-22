@@ -196,11 +196,12 @@ export function hexToRgba(hex: string, alpha: number): string {
 
 /* ------------------------------ favicons -------------------------------- */
 
+/** Only sources the chrome CSP (img-src 'self' data: https:) can load; others use the built-in icon. */
 export function faviconForUrl(url: string, given?: string | null): string | null {
-  if (given && /^(https?:|data:)/.test(given)) return given;
+  if (given && /^(https:|data:)/.test(given)) return given;
   try {
     const u = new URL(url);
-    if (u.protocol !== 'http:' && u.protocol !== 'https:') return null;
+    if (u.protocol !== 'https:') return null;
     return `${u.origin}/favicon.ico`;
   } catch {
     return null;
