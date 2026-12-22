@@ -392,6 +392,7 @@ async function boot(): Promise<void> {
   /* ------------------------------- IPC ---------------------------------- */
 
   registerIpcHandlers({
+    devServerUrl,
     ctx: context,
     windows,
     downloads: downloadsManager,

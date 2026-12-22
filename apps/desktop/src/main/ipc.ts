@@ -3,6 +3,7 @@
 // sender (only our own chrome/rail/internal documents or a tab's internal
 // page may call privileged channels).
 import { BrowserWindow, app, clipboard, dialog, ipcMain, shell, type IpcMainInvokeEvent, type WebContents } from 'electron';
+import { isTrustedSenderUrl } from './ipc-trust';
 import fs from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
@@ -65,6 +66,8 @@ export interface IpcDeps {
   extensions: ExtensionsService;
   extensionSession: () => Electron.Session;
   appReload: () => void;
+  /** Renderer dev server, trusted like feverdream:// in development. */
+  devServerUrl?: string | null;
 }
 
 function ok<T>(value: T): T {
@@ -80,6 +83,10 @@ export function registerIpcHandlers(deps: IpcDeps): void {
   const { ctx, windows, downloads } = deps;
   const handle = (channel: string, fn: (event: IpcMainInvokeEvent, ...args: any[]) => unknown) => {
     ipcMain.handle(channel, async (event, ...args) => {
+      if (!isTrustedSenderUrl(event.senderFrame?.url, deps.devServerUrl ?? null)) {
+        log.warn(`ipc ${channel} rejected from untrusted sender`, event.senderFrame?.url ?? '(no frame)');
+        throw new Error('untrusted sender');
+      }
       try {
         return await fn(event, ...args);
       } catch (err) {
