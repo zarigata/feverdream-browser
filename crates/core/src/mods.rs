@@ -130,6 +130,35 @@ mod tests {
     }
 
     #[test]
+    fn version_suffix_boundaries() {
+        assert!(!is_valid_mod_version("1.0.0-")); // empty prerelease
+        assert!(!is_valid_mod_version("1.0.0+")); // empty build
+        assert!(is_valid_mod_version("1.0.0+build")); // build without prerelease
+        assert!(!is_valid_mod_version("1.0.0-alpha+build+extra")); // two '+' splits
+        assert!(is_valid_mod_version("1.0.0-alpha..1")); // consecutive dots allowed by VERSION_RE [0-9A-Za-z.-]+
+        assert!(!is_valid_mod_version("1.0.0-alpha_1")); // underscore not allowed
+        assert!(!is_valid_mod_version("1.0.0-alpha+build_2"));
+        assert!(!is_valid_mod_version("1..0")); // empty numeric part
+        assert!(!is_valid_mod_version("1.0.0.0")); // four parts
+        assert!(!is_valid_mod_version("1.0.x"));
+        assert!(!is_valid_mod_version(""));
+        assert!(is_valid_mod_version("0.0.0"));
+    }
+
+    #[test]
+    fn id_and_theme_key_boundaries() {
+        assert!(!is_valid_mod_id("")); // empty
+        assert!(!is_valid_mod_id(&"a".repeat(42))); // one over 41
+        assert!(is_valid_mod_id(&"a".repeat(41))); // exactly 41
+        assert!(is_valid_mod_id("ab")); // exactly 2
+        assert!(!is_valid_mod_id("a b")); // space
+        assert!(is_valid_theme_key("--fd-a")); // single char suffix
+        assert!(!is_valid_theme_key("--fd-")); // empty suffix
+        assert!(!is_valid_theme_key("--fd"));
+        assert!(!is_valid_theme_key("--fd-a_b")); // underscore
+    }
+
+    #[test]
     fn extensions_lowercased() {
         assert_eq!(ext_of("Theme.CSS"), ".css");
         assert_eq!(ext_of("noext"), "");
