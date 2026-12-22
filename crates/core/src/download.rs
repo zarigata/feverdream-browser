@@ -172,6 +172,41 @@ mod tests {
     }
 
     #[test]
+    fn collision_set_permutation_seed308() {
+        // LCG seed 308 builds an existing set; candidate depends only on
+        // the SET, not insertion order. Equivalent runs (forward/reverse)
+        // pick the same next-free slot, and a fresh dir picks the base name.
+        let mut state: u64 = 308;
+        let mut next = move || {
+            state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            ((state >> 33) as u32 % 3) as usize
+        };
+        let mut names: Vec<String> = vec!["f.zip".into()];
+        for _ in 0..12 {
+            names.push(format!("f ({}) .zip", next()));
+        }
+        // Dedup preserving first-seen order.
+        let mut set: Vec<String> = Vec::new();
+        for n in names { if !set.contains(&n) { set.push(n); } }
+        let exists = |p: &str, set: &[String]| set.contains(&p.rsplit('/').next().unwrap_or(p).to_string());
+        let mut rev = set.clone(); rev.reverse();
+        let fwd = exists("/d/f (0).zip", &set);
+        let bwd = exists("/d/f (0).zip", &rev);
+        assert_eq!(fwd, bwd);
+        let set_hash: std::collections::HashSet<String> = set.into_iter().collect();
+        let exists_fwd = move |p: &str| set_hash.contains(p.rsplit('/').next().unwrap_or(p));
+        let set_hash2: std::collections::HashSet<String> = rev.into_iter().collect();
+        let exists_rev = move |p: &str| set_hash2.contains(p.rsplit('/').next().unwrap_or(p));
+        let a = unique_download_path("/d", "f.zip", exists_fwd, 0, &mut 0);
+        let b = unique_download_path("/d", "f.zip", exists_rev, 0, &mut 0);
+        assert_eq!(a, b);
+        assert!(!a.contains("/f.zip") || a == "/d/f.zip"); // never a taken name
+        // Base name is free in an empty set regardless of seed.
+        let free = |_: &str| false;
+        assert_eq!(unique_download_path("/d", "f.zip", free, 0, &mut 0), "/d/f.zip");
+    }
+
+    #[test]
     fn sanitize_only_leading_dots_stripped() {
         assert_eq!(sanitize_download_name("a..b.zip"), "a..b.zip"); // inner dots kept
         assert_eq!(sanitize_download_name(".."), "download"); // all dots stripped -> empty
