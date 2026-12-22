@@ -124,6 +124,124 @@ pub fn merge_bundles(local: &[SyncRecord], remote: &[SyncRecord]) -> Vec<SyncRec
     sort_records(map.into_values().collect())
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Tombstone {
+    pub collection: String,
+    pub record_id: String,
+    pub clock: VersionVector,
+    pub deleted_at: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RemoteBundle {
+    pub schema_version: u32,
+    pub device_id: String,
+    pub device_name: String,
+    pub generated_at: i64,
+    pub records: Vec<SyncRecord>,
+    pub tombstones: Vec<Tombstone>,
+}
+
+pub const BUNDLE_SCHEMA_VERSION: u32 = 1;
+
+fn record_fields_equal(a: &SyncRecord, b: &SyncRecord) -> bool {
+    a.id == b.id && a.collection == b.collection && a.record_id == b.record_id
+        && a.version == b.version && a.updated_at == b.updated_at
+        && a.deleted == b.deleted && a.ciphertext == b.ciphertext
+        && crate::sync_clock::serialize_clock(&a.clock) == crate::sync_clock::serialize_clock(&b.clock)
+}
+
+/// Port of `recordsEquivalent`: same key set, field-equal records.
+pub fn records_equivalent(a: &[SyncRecord], b: &[SyncRecord]) -> bool {
+    if a.len() != b.len() { return false; }
+    let mut map: HashMap<String, &SyncRecord> = HashMap::new();
+    for r in a { map.insert(record_key(r), r); }
+    if map.len() != b.len() { return false; }
+    b.iter().all(|r| map.get(&record_key(r)).is_some_and(|other| record_fields_equal(other, r)))
+}
+
+/// Port of `mergeBundleIntoLocal`: tombstone summaries without a matching
+/// record are promoted to deleted records, then merged.
+pub fn merge_bundle_into_local(local: &[SyncRecord], bundle: &RemoteBundle) -> (Vec<SyncRecord>, bool) {
+    let mut remote: Vec<SyncRecord> = bundle.records.clone();
+    let present: std::collections::HashSet<String> =
+        bundle.records.iter().map(record_key).collect();
+    for tombstone in &bundle.tombstones {
+        let key = sync_record_id(&tombstone.collection, &tombstone.record_id);
+        if present.contains(&key) { continue; }
+        remote.push(SyncRecord {
+            id: key,
+            collection: tombstone.collection.clone(),
+            record_id: tombstone.record_id.clone(),
+            version: 0,
+            updated_at: tombstone.deleted_at,
+            deleted: true,
+            clock: clone_clock(&tombstone.clock),
+            ciphertext: String::new(),
+        });
+    }
+    let merged = merge_bundles(local, &remote);
+    let changed = !records_equivalent(local, &merged);
+    (merged, changed)
+}
+
+/// Port of `tombstonesFromRecords`.
+pub fn tombstones_from_records(records: &[SyncRecord]) -> Vec<Tombstone> {
+    records.iter().filter(|r| r.deleted).map(|r| Tombstone {
+        collection: r.collection.clone(),
+        record_id: r.record_id.clone(),
+        clock: clone_clock(&r.clock),
+        deleted_at: r.updated_at,
+    }).collect()
+}
+
+/// Port of `filterByCollection`.
+pub fn filter_by_collection<'a>(records: &'a [SyncRecord], collection: &str) -> Vec<&'a SyncRecord> {
+    records.iter().filter(|r| r.collection == collection).collect()
+}
+
+/// Port of `pendingChangesFromRows`: row -> SyncRecord, with id fallback
+/// and JSON clock parsing (malformed clocks become empty).
+pub fn pending_changes_from_rows(rows: &[VaultRecordRow]) -> Vec<SyncRecord> {
+    rows.iter().map(|row| SyncRecord {
+        id: if row.id.is_empty() { sync_record_id(&row.collection, &row.record_id) } else { row.id.clone() },
+        collection: row.collection.clone(),
+        record_id: row.record_id.clone(),
+        version: row.version,
+        updated_at: row.updated_at,
+        deleted: row.deleted,
+        clock: parse_clock_json(&row.clock),
+        ciphertext: row.ciphertext.clone(),
+    }).collect()
+}
+
+#[derive(Debug, Clone)]
+pub struct VaultRecordRow {
+    pub id: String,
+    pub collection: String,
+    pub record_id: String,
+    pub ciphertext: String,
+    pub version: i64,
+    pub deleted: bool,
+    pub updated_at: i64,
+    pub clock: String,
+}
+
+fn parse_clock_json(raw: &str) -> VersionVector {
+    if raw.is_empty() { return VersionVector::new(); }
+    // Minimal flat-object JSON parser: {"dev":1,"other":2}. Anything
+    // malformed yields an empty clock (matches TS parseClock catch path).
+    let inner = raw.trim().strip_prefix('{').and_then(|s| s.strip_suffix('}')).unwrap_or("");
+    let mut out = VersionVector::new();
+    for part in inner.split(',') {
+        let Some((k, v)) = part.split_once(':') else { return VersionVector::new() };
+        let key = k.trim().trim_matches('"');
+        let Ok(n) = v.trim().parse::<i64>() else { return VersionVector::new() };
+        if n > 0 { out.insert(key.to_string(), n); }
+    }
+    out
+}
+
 /// Port of `pruneTombstones`: only deleted records older than the cutoff
 /// are removed; live records are always kept.
 pub fn prune_tombstones(records: &[SyncRecord], now: i64, retention_ms: i64) -> Vec<SyncRecord> {
@@ -134,6 +252,10 @@ pub fn prune_tombstones(records: &[SyncRecord], now: i64, retention_ms: i64) -> 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn vv(pairs: &[(&str, i64)]) -> VersionVector {
+        pairs.iter().map(|(k, v)| (k.to_string(), *v)).collect()
+    }
 
     fn rec(collection: &str, id: &str, updated_at: i64, deleted: bool, clock: &[(&str, i64)]) -> SyncRecord {
         SyncRecord {
@@ -186,6 +308,41 @@ mod tests {
         let kept = prune_tombstones(&records, 2000, 1000);
         assert_eq!(kept.len(), 2);
         assert!(kept.iter().all(|r| r.record_id != "old"));
+    }
+
+    #[test]
+    fn tombstone_summaries_become_deletions() {
+        let local = vec![rec("bookmarks", "b1", 10, false, &[("a", 1)])];
+        let bundle = RemoteBundle {
+            schema_version: 1, device_id: "dev-b".into(), device_name: String::new(), generated_at: 20,
+            records: vec![],
+            tombstones: vec![Tombstone { collection: "bookmarks".into(), record_id: "b1".into(), clock: vv(&[("a", 2)]), deleted_at: 20 }],
+        };
+        let (merged, changed) = merge_bundle_into_local(&local, &bundle);
+        assert!(changed);
+        assert_eq!(merged.len(), 1);
+        assert!(merged[0].deleted);
+    }
+
+    #[test]
+    fn tombstones_and_filters() {
+        let records = vec![rec("bookmarks", "b1", 10, true, &[("a", 1)]), rec("passwords", "p1", 10, false, &[("a", 1)])];
+        let tombs = tombstones_from_records(&records);
+        assert_eq!(tombs.len(), 1);
+        assert_eq!(tombs[0].deleted_at, 10);
+        assert_eq!(filter_by_collection(&records, "passwords").len(), 1);
+    }
+
+    #[test]
+    fn pending_changes_from_rows_test() {
+        let rows = vec![VaultRecordRow {
+            id: String::new(), collection: "bookmarks".into(), record_id: "b1".into(),
+            ciphertext: "ct".into(), version: 2, deleted: false, updated_at: 42, clock: r#"{"a":2}"#.into(),
+        }];
+        let pending = pending_changes_from_rows(&rows);
+        assert_eq!(pending[0].id, "bookmarks:b1");
+        assert_eq!(pending[0].clock.get("a"), Some(&2));
+        assert!(pending_changes_from_rows(&[VaultRecordRow { clock: "{bad".into(), ..rows[0].clone() }])[0].clock.is_empty());
     }
 
     #[test]
