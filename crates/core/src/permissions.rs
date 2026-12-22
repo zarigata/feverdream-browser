@@ -77,4 +77,28 @@ mod tests {
         assert_eq!(safe_partition("a\\b"), None);
         assert_eq!(safe_partition(".hidden"), None);
     }
+
+    #[test]
+    fn partition_boundaries() {
+        assert_eq!(safe_partition("a/b"), None); // separator anywhere
+        assert_eq!(safe_partition("trail/"), None);
+        assert_eq!(safe_partition(".."), None); // starts with '.'
+        assert_eq!(safe_partition("a\0b"), None); // NUL anywhere
+        assert_eq!(safe_partition("persist:"), Some("persist:")); // colon is fine
+        assert_eq!(safe_partition("x"), Some("x")); // single char
+        assert_eq!(safe_partition("persist:main:extra"), Some("persist:main:extra"));
+        assert_eq!(safe_partition("has space"), Some("has space")); // whitespace not rejected
+    }
+
+    #[test]
+    fn askable_and_labels_agree_on_known_set() {
+        // Every askable name has a label; every label that is askable is in ASKABLE.
+        for name in ASKABLE {
+            assert!(permission_label(name).is_some(), "{name} must have a label");
+        }
+        assert_eq!(permission_label("fullscreen"), Some("Fullscreen"));
+        assert!(!is_askable("fullscreen"));
+        assert!(!is_askable(""));
+        assert!(!is_askable("Camera")); // case-sensitive
+    }
 }
