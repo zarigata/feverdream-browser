@@ -144,6 +144,25 @@ mod tests {
     }
 
     #[test]
+    fn clamp_integer_threshold_below_at_above_315() {
+        // Independently derived: integer=true floors AFTER clamping to
+        // [44, 80]; below min -> min, at min -> min, above -> floor.
+        assert_eq!(clamp(Some(43.999), 44.0, 80.0, 60.0, true), 44.0);
+        assert_eq!(clamp(Some(44.0), 44.0, 80.0, 60.0, true), 44.0);
+        assert_eq!(clamp(Some(44.001), 44.0, 80.0, 60.0, true), 44.0);
+        assert_eq!(clamp(Some(79.999), 44.0, 80.0, 60.0, true), 79.0);
+        assert_eq!(clamp(Some(80.0), 44.0, 80.0, 60.0, true), 80.0);
+        assert_eq!(clamp(Some(80.001), 44.0, 80.0, 60.0, true), 80.0);
+        // Non-integer mode keeps fractions; non-finite falls back.
+        assert_eq!(clamp(Some(79.999), 44.0, 80.0, 60.0, false), 79.999);
+        assert_eq!(clamp(Some(f64::NAN), 44.0, 80.0, 60.0, true), 60.0);
+        assert_eq!(clamp(Some(f64::INFINITY), 44.0, 80.0, 60.0, true), 60.0);
+        assert_eq!(clamp(None, 44.0, 80.0, 60.0, true), 60.0);
+        assert_eq!(num(Some(f64::NEG_INFINITY), 1.5), 1.5);
+        assert_eq!(num(Some(2.5), 1.5), 2.5);
+    }
+
+    #[test]
     fn clamp_and_css_exact_boundaries_299() {
         assert_eq!(clamp(Some(0.0), 0.0, 1.0, 0.5, false), 0.0); // at min
         assert_eq!(clamp(Some(1.0), 0.0, 1.0, 0.5, false), 1.0); // at max
