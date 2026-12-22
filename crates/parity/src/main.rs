@@ -60,6 +60,54 @@ fn handle(line: &str) -> String {
         "base32_encode" => json!(crypto::base32_encode(&hex_decode(s(0)))),
         "base32_decode" => json!(crypto::base32_decode(s(0)).ok().map(|b| hex_encode(&b))),
         "recovery_checksum" => json!(crypto::recovery_checksum(&hex_decode(s(0)))),
+        "merge_bundles" => {
+            let parse = |v: Value| -> Vec<feverdream_core::sync_merge::SyncRecord> {
+                let mut out = Vec::new();
+                for r in v.as_array().cloned().unwrap_or_default() {
+                    out.push(feverdream_core::sync_merge::SyncRecord {
+                        id: r.get("id").and_then(Value::as_str).unwrap_or("").into(),
+                        collection: r.get("collection").and_then(Value::as_str).unwrap_or("").into(),
+                        record_id: r.get("recordId").and_then(Value::as_str).unwrap_or("").into(),
+                        version: r.get("version").and_then(Value::as_i64).unwrap_or(1),
+                        updated_at: r.get("updatedAt").and_then(Value::as_i64).unwrap_or(0),
+                        deleted: r.get("deleted").and_then(Value::as_bool).unwrap_or(false),
+                        clock: r.get("clock").and_then(Value::as_object).map(|m| {
+                            m.iter().filter_map(|(k, v)| v.as_i64().map(|n| (k.clone(), n))).collect()
+                        }).unwrap_or_default(),
+                        ciphertext: r.get("ciphertext").and_then(Value::as_str).unwrap_or("").into(),
+                    });
+                }
+                out
+            };
+            let local = parse(args.get(0).cloned().unwrap_or(Value::Array(vec![])));
+            let remote = parse(args.get(1).cloned().unwrap_or(Value::Array(vec![])));
+            let merged = feverdream_core::sync_merge::merge_bundles(&local, &remote);
+            json!(merged.iter().map(|r| json!({
+                "id": r.id, "collection": r.collection, "recordId": r.record_id,
+                "version": r.version, "updatedAt": r.updated_at, "deleted": r.deleted,
+                "ciphertext": r.ciphertext,
+            })).collect::<Vec<_>>())
+        }
+        "prune_tombstones" => {
+            let now = args.get(1).and_then(Value::as_i64).unwrap_or(0);
+            let retention = args.get(2).and_then(Value::as_i64).unwrap_or(feverdream_core::sync_merge::TOMBSTONE_RETENTION_MS);
+            let records: Vec<feverdream_core::sync_merge::SyncRecord> = args.get(0).and_then(Value::as_array).map(|arr| {
+                arr.iter().map(|r| feverdream_core::sync_merge::SyncRecord {
+                    id: r.get("id").and_then(Value::as_str).unwrap_or("").into(),
+                    collection: r.get("collection").and_then(Value::as_str).unwrap_or("").into(),
+                    record_id: r.get("recordId").and_then(Value::as_str).unwrap_or("").into(),
+                    version: r.get("version").and_then(Value::as_i64).unwrap_or(1),
+                    updated_at: r.get("updatedAt").and_then(Value::as_i64).unwrap_or(0),
+                    deleted: r.get("deleted").and_then(Value::as_bool).unwrap_or(false),
+                    clock: r.get("clock").and_then(Value::as_object).map(|m| {
+                        m.iter().filter_map(|(k, v)| v.as_i64().map(|n| (k.clone(), n))).collect()
+                    }).unwrap_or_default(),
+                    ciphertext: r.get("ciphertext").and_then(Value::as_str).unwrap_or("").into(),
+                }).collect()
+            }).unwrap_or_default();
+            let kept = feverdream_core::sync_merge::prune_tombstones(&records, now, retention);
+            json!(kept.iter().map(|r| r.id.clone()).collect::<Vec<_>>())
+        }
         _ => json!({ "error": format!("unknown op {op}") }),
     };
     json!({ "op": op, "result": result }).to_string()

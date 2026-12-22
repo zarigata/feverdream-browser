@@ -73,6 +73,24 @@ describe('parity: address classification', () => {
   });
 });
 
+describe('parity: sync merge', () => {
+  it('mergeBundles and pruneTombstones match Rust', async () => {
+    const { mergeBundles, pruneTombstones } = await import('@feverdream/sync-core');
+    const mk = (collection: string, recordId: string, updatedAt: number, deleted: boolean, clock: Record<string, number>) => ({
+      id: `${collection}:${recordId}`, collection, recordId, version: 1, updatedAt, deleted, clock, ciphertext: `ct-${recordId}`,
+    });
+    const local = [mk('passwords', 'p1', 10, false, { a: 1 })];
+    const remote = [mk('passwords', 'p1', 20, false, { b: 1 })];
+    const tsMerged = mergeBundles(local as never, remote as never);
+    const rustMerged = runRust([['merge_bundles', [local, remote]]])[0] as typeof tsMerged;
+    expect(rustMerged.map((r) => r.id)).toEqual(tsMerged.map((r) => r.id));
+
+    const records = [mk('bookmarks', 'old', 100, true, { a: 1 }), mk('bookmarks', 'live', 100, false, { a: 1 })];
+    expect(pruneTombstones(records as never, 2000, 1000).map((r) => r.id))
+      .toEqual(runRust([['prune_tombstones', [records, 2000, 1000]]])[0]);
+  });
+});
+
 describe('parity: data keys', () => {
   it('history_key, bookmark_key, clean_sidebar_url match Rust', () => {
     expect(history.historyKey('HTTPS://Example.COM:443/path?x=1#frag'))
