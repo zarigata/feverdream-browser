@@ -166,6 +166,28 @@ mod tests {
     const NONCE: [u8; 12] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
 
     #[test]
+    fn wrap_unwrap_vek_aad_binds_vault_id_and_key() {
+        // Main user action: vault unlock wraps the VEK under a KEK
+        // derived from (master_key, vault_id) with AAD bound to the vault.
+        let vek = [0x11u8; 32];
+        let master = [0x22u8; 32];
+        let wrapped = wrap_vek(&vek, &master, "vault-a", &NONCE).unwrap();
+        assert_eq!(unwrap_vek(&wrapped, &master, "vault-a").unwrap(), vek);
+        // Wrong vault: different KEK and different AAD.
+        assert!(unwrap_vek(&wrapped, &master, "vault-b").is_err());
+        // Wrong master key: different KEK.
+        let mut wrong = master;
+        wrong[0] ^= 1;
+        assert!(unwrap_vek(&wrapped, &wrong, "vault-a").is_err());
+        // VEK of wrong length is sealed but rejected on unwrap.
+        let short = wrap_vek(&[0x11u8; 16], &master, "vault-a", &NONCE).unwrap();
+        assert!(unwrap_vek(&short, &master, "vault-a").is_err());
+        // Empty vault_id still round-trips (AAD is just a label).
+        let wrapped_empty = wrap_vek(&vek, &master, "", &NONCE).unwrap();
+        assert_eq!(unwrap_vek(&wrapped_empty, &master, "").unwrap(), vek);
+    }
+
+    #[test]
     fn seal_string_envelope_shape_matches_ts_format() {
         // TS sealString: `FD1.<iv_b64>.<ct_b64>.<tag_b64>` with standard
         // base64 padding retained. Pin the exact field widths and the
