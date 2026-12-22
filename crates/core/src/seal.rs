@@ -166,6 +166,28 @@ mod tests {
     const NONCE: [u8; 12] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
 
     #[test]
+    fn kek_derivation_deterministic_and_vault_separated() {
+        // TS wrapVek has no length guard (check lives on unwrap only) --
+        // Rust matches that parity. What must hold instead: KEK
+        // derivation is deterministic and separated by vault_id (salt)
+        // and by info string (unlock vs auth), so a VEK wrapped for one
+        // vault cannot be unwrapped by another's KEK.
+        let master = [0x42u8; 32];
+        assert_eq!(derive_kek(&master, "vault-a"), derive_kek(&master, "vault-a"));
+        assert_ne!(derive_kek(&master, "vault-a"), derive_kek(&master, "vault-b"));
+        assert_ne!(derive_kek(&master, "vault-a"), derive_kek(&master, ""));
+        let mut other_master = master;
+        other_master[0] ^= 1;
+        assert_ne!(derive_kek(&master, "vault-a"), derive_kek(&other_master, "vault-a"));
+        // HKDF output for the auth info differs from the unlock info.
+        assert_ne!(derive_kek(&master, "vault-a").to_vec(), derive_auth_proof(&master, "vault-a").as_bytes());
+        // Auth proof is 32 bytes hex-encoded (64 chars), lowercase.
+        let proof = derive_auth_proof(&master, "vault-a");
+        assert_eq!(proof.len(), 64);
+        assert!(proof.chars().all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase()));
+    }
+
+    #[test]
     fn wrap_unwrap_vek_aad_binds_vault_id_and_key() {
         // Main user action: vault unlock wraps the VEK under a KEK
         // derived from (master_key, vault_id) with AAD bound to the vault.
