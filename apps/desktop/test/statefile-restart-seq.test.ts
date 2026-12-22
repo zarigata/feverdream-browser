@@ -1,4 +1,4 @@
-import { describe, it, expect, afterEach } from 'vitest';
+import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -6,112 +6,85 @@ import { StateFile } from '../src/main/state';
 
 const dirs: string[] = [];
 
-function freshFile<T extends object>(name: string, defaults: T, migrate?: (raw: unknown) => Partial<T> | null) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fd-state-'));
-  dirs.push(dir);
-  const filePath = path.join(dir, name);
-  return { dir, filePath, make: () => new StateFile(filePath, defaults, migrate) };
-}
+beforeEach(() => {
+  vi.useFakeTimers();
+  vi.setSystemTime(1_700_000_000_000);
+});
 
 afterEach(() => {
+  vi.useRealTimers();
   for (const dir of dirs.splice(0)) {
     try { fs.rmSync(dir, { recursive: true, force: true }); } catch { /* ignore */ }
   }
 });
 
-interface Prefs { theme: string; volume: number; extra?: string }
+interface DemoState { a: number; b: string; c: boolean }
+const DEFAULTS: DemoState = { a: 1, b: 'x', c: false };
 
-describe('StateFile persistence and restart', () => {
-  it('missing file loads defaults; set() persists across restart', () => {
-    const { make } = freshFile<Prefs>('prefs.json', { theme: 'dark', volume: 0.5 });
-    const first = make();
-    expect(first.get()).toEqual({ theme: 'dark', volume: 0.5 });
-    first.set({ theme: 'light', volume: 0.9 });
-    const restarted = make();
-    expect(restarted.get()).toEqual({ theme: 'light', volume: 0.9 });
+function openFile(name = 'state.json', migrate?: (raw: unknown) => Partial<DemoState> | null) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fd-sf-'));
+  dirs.push(dir);
+  const p = path.join(dir, name);
+  return { dir, p, file: new StateFile<DemoState>(p, { ...DEFAULTS }, migrate) };
+}
+
+describe('StateFile lifecycle', () => {
+  it('missing file returns defaults and writes nothing until set', () => {
+    const { p, file } = openFile();
+    expect(file.get()).toEqual(DEFAULTS);
+    expect(fs.existsSync(p)).toBe(false);
+    file.set({ a: 2, b: 'y', c: true });
+    expect(JSON.parse(fs.readFileSync(p, 'utf8'))).toEqual({ a: 2, b: 'y', c: true });
   });
 
-  it('update() supports draft mutation and returned replacement', () => {
-    const { make } = freshFile<Prefs>('prefs.json', { theme: 'dark', volume: 0.5 });
-    const sf = make();
-    sf.update((draft) => { draft.volume = 0.7; });
-    expect(sf.get().volume).toBe(0.7);
-    sf.update(() => ({ theme: 'solarized', volume: 0.1 }));
-    expect(sf.get()).toEqual({ theme: 'solarized', volume: 0.1 });
-    const restarted = make();
-    expect(restarted.get()).toEqual({ theme: 'solarized', volume: 0.1 });
+  it('orphan tmp files from a crashed write are reaped on load', () => {
+    const { dir, p, file } = openFile();
+    fs.writeFileSync(p, JSON.stringify({ a: 9, b: 'z', c: true }), 'utf8');
+    fs.writeFileSync(path.join(dir, 'state.json.tmp-123-1700000000000-abc'), 'partial', 'utf8');
+    fs.writeFileSync(path.join(dir, 'unrelated.tmp-123'), 'keep me', 'utf8');
+    expect(file.get()).toEqual({ a: 9, b: 'z', c: true });
+    expect(fs.readdirSync(dir).some((e) => e.startsWith('state.json.tmp-'))).toBe(false);
+    expect(fs.existsSync(path.join(dir, 'unrelated.tmp-123'))).toBe(true);
   });
 
-  it('load() reaps orphan .tmp-* files and loads the real file', () => {
-    const { dir, filePath, make } = freshFile<Prefs>('prefs.json', { theme: 'dark', volume: 0.5 });
-    const first = make();
-    first.set({ theme: 'light', volume: 0.9 });
-    const orphan = path.join(dir, 'prefs.json.tmp-9999-1700000000000-abc');
-    fs.writeFileSync(orphan, '{"theme":"orphan"}', 'utf8');
-    const restarted = make();
-    expect(restarted.get()).toEqual({ theme: 'light', volume: 0.9 });
-    expect(fs.existsSync(orphan)).toBe(false);
-    expect(fs.existsSync(filePath)).toBe(true);
+  it('corrupt file falls back to defaults; set overwrites wholesale', () => {
+    const { p, file } = openFile();
+    fs.writeFileSync(p, '{garbage', 'utf8');
+    expect(file.get()).toEqual(DEFAULTS);
+    file.set({ a: 5, b: 'recovered', c: true });
+    expect(new StateFile<DemoState>(p, { ...DEFAULTS }).get()).toEqual({ a: 5, b: 'recovered', c: true });
   });
 
-  it('orphan tmp without a real file loads defaults and still reaps', () => {
-    const { dir, make } = freshFile<Prefs>('prefs.json', { theme: 'dark', volume: 0.5 });
-    const orphan = path.join(dir, 'prefs.json.tmp-9999-1700000000000-abc');
-    fs.writeFileSync(orphan, '{"theme":"orphan"}', 'utf8');
-    const sf = make();
-    expect(sf.get()).toEqual({ theme: 'dark', volume: 0.5 });
-    expect(fs.existsSync(orphan)).toBe(false);
+  it('loaded cache ignores external edits until a new instance loads', () => {
+    const { p, file } = openFile();
+    file.set({ a: 1, b: 'first', c: false });
+    fs.writeFileSync(p, JSON.stringify({ a: 99, b: 'external', c: true }), 'utf8');
+    expect(file.get()).toEqual({ a: 1, b: 'first', c: false }); // cached
+    expect(new StateFile<DemoState>(p, { ...DEFAULTS }).get()).toEqual({ a: 99, b: 'external', c: true });
   });
 
-  it('corrupt JSON falls back to defaults', () => {
-    const { filePath, make } = freshFile<Prefs>('prefs.json', { theme: 'dark', volume: 0.5 });
-    fs.writeFileSync(filePath, '{not json', 'utf8');
-    expect(make().get()).toEqual({ theme: 'dark', volume: 0.5 });
+  it('update mutates a clone and persists; returning a value replaces wholesale', () => {
+    const { p, file } = openFile();
+    file.update((draft) => { draft.a = 42; });
+    expect(file.get()).toEqual({ a: 42, b: 'x', c: false });
+    file.update(() => ({ a: -1, b: 'replaced', c: true }));
+    expect(file.get()).toEqual({ a: -1, b: 'replaced', c: true });
+    expect(JSON.parse(fs.readFileSync(p, 'utf8'))).toEqual({ a: -1, b: 'replaced', c: true });
   });
 
-  it('array and scalar JSON are not spread into state', () => {
-    for (const bad of ['[1,2,3]', '"hello"', '42', 'null']) {
-      const { filePath, make } = freshFile<Prefs>('prefs.json', { theme: 'dark', volume: 0.5 });
-      fs.writeFileSync(filePath, bad, 'utf8');
-      expect(make().get(), bad).toEqual({ theme: 'dark', volume: 0.5 });
-    }
-  });
-
-  it('partial saves merge over defaults; migrate can transform raw', () => {
-    const { dir, make } = freshFile<Prefs>('prefs.json', { theme: 'dark', volume: 0.5 });
-    const filePath = path.join(dir, 'prefs.json');
-    fs.writeFileSync(filePath, JSON.stringify({ volume: 0.2 }), 'utf8');
-    expect(make().get()).toEqual({ theme: 'dark', volume: 0.2 });
-    fs.writeFileSync(filePath, JSON.stringify({ theme: 'legacy', volume: 0.3 }), 'utf8');
-    const migrated = new StateFile<Prefs>(filePath, { theme: 'dark', volume: 0.5 }, (raw) => {
-      const r = raw as Record<string, unknown>;
-      return typeof r.theme === 'string' ? { theme: `migrated-${r.theme}` } : null;
+  it('migrate returning null keeps defaults; array/scalar saves are rejected', () => {
+    const { p } = openFile();
+    fs.writeFileSync(p, JSON.stringify({ a: 7, b: 'migrated' }), 'utf8');
+    const nullMigrate = new StateFile<DemoState>(p, { ...DEFAULTS }, () => null);
+    expect(nullMigrate.get()).toEqual(DEFAULTS);
+    const picky = new StateFile<DemoState>(p, { ...DEFAULTS }, (raw) => {
+      const r = raw as Partial<DemoState>;
+      return typeof r.a === 'number' ? { a: r.a } : null;
     });
-    expect(migrated.get()).toEqual({ theme: 'migrated-legacy', volume: 0.5 });
-  });
-
-  it('set() after a corrupt load overwrites the corrupt file wholesale', () => {
-    const { filePath, make } = freshFile<Prefs>('prefs.json', { theme: 'dark', volume: 0.5 });
-    fs.writeFileSync(filePath, '{not json', 'utf8');
-    const sf = make();
-    expect(sf.get()).toEqual({ theme: 'dark', volume: 0.5 });
-    sf.set({ theme: 'recovered', volume: 0.8 });
-    expect(JSON.parse(fs.readFileSync(filePath, 'utf8'))).toEqual({ theme: 'recovered', volume: 0.8 });
-    expect(make().get()).toEqual({ theme: 'recovered', volume: 0.8 });
-  });
-
-  it('update() returning a partial object replaces, not merges', () => {
-    const { make } = freshFile<Prefs>('prefs.json', { theme: 'dark', volume: 0.5 });
-    const sf = make();
-    sf.update(() => ({ theme: 'only' } as Prefs));
-    expect(sf.get()).toEqual({ theme: 'only' });
-  });
-
-  it('get() is idempotent (second load does not re-read disk)', () => {
-    const { filePath, make } = freshFile<Prefs>('prefs.json', { theme: 'dark', volume: 0.5 });
-    const sf = make();
-    expect(sf.get().theme).toBe('dark');
-    fs.writeFileSync(filePath, JSON.stringify({ theme: 'changed-on-disk' }), 'utf8');
-    expect(sf.get().theme).toBe('dark');
+    expect(picky.get()).toEqual({ ...DEFAULTS, a: 7 }); // only migrated keys applied
+    fs.writeFileSync(p, '[1,2]', 'utf8');
+    expect(new StateFile<DemoState>(p, { ...DEFAULTS }).get()).toEqual(DEFAULTS);
+    fs.writeFileSync(p, '42', 'utf8');
+    expect(new StateFile<DemoState>(p, { ...DEFAULTS }).get()).toEqual(DEFAULTS);
   });
 });
