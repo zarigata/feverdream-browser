@@ -348,7 +348,7 @@ export function ChromeApp() {
             </button>
           )}
           <button
-            className="icon-btn"
+            className="icon-btn tb-tier2"
             onClick={() => {
               playSound('navigate');
               void openUrl(settings?.homepage || 'feverdream://newtab');
@@ -373,16 +373,16 @@ export function ChromeApp() {
             </button>
             {downloadOpen && <DownloadPanel onClose={() => setDownloadOpen(false)} />}
           </div>
-          <button className="icon-btn" title="History" aria-label="History" onClick={() => void openUrl('feverdream://history')}>
+          <button className="icon-btn tb-tier1" title="History" aria-label="History" onClick={() => void openUrl('feverdream://history')}>
             <Clock size={16} strokeWidth={1.5} />
           </button>
-          <button className="icon-btn" title="Passwords" aria-label="Passwords" onClick={() => void openUrl('feverdream://passwords')}>
+          <button className="icon-btn tb-tier1" title="Passwords" aria-label="Passwords" onClick={() => void openUrl('feverdream://passwords')}>
             <KeyRound size={16} strokeWidth={1.5} />
           </button>
-          <button className="icon-btn" title="Mods" aria-label="Mods" onClick={() => void openUrl('feverdream://mods')}>
+          <button className="icon-btn tb-tier1" title="Mods" aria-label="Mods" onClick={() => void openUrl('feverdream://mods')}>
             <Puzzle size={16} strokeWidth={1.5} />
           </button>
-          <button className="icon-btn" title="Performance" aria-label="Performance" onClick={() => void openUrl('feverdream://performance')}>
+          <button className="icon-btn tb-tier1" title="Performance" aria-label="Performance" onClick={() => void openUrl('feverdream://performance')}>
             <Gauge size={16} strokeWidth={1.5} />
           </button>
           <button className="icon-btn" title="Settings" aria-label="Settings" onClick={() => void openUrl('feverdream://settings')}>
@@ -396,7 +396,7 @@ export function ChromeApp() {
               <RefreshCw size={16} strokeWidth={1.5} /> Update
             </button>
           )}
-          <div className="popover-anchor">
+          <div className="popover-anchor tb-tier3">
             <button
               className={cx('icon-btn', themeOpen && 'active')}
               title="Theme and accent"
@@ -425,7 +425,7 @@ export function ChromeApp() {
             <Command size={16} strokeWidth={1.5} />
           </button>
           {!isPrivate && (
-            <button className="icon-btn" title="New private window" aria-label="New private window" onClick={() => void fd.window.create({ private: true })}>
+            <button className="icon-btn tb-tier2" title="New private window" aria-label="New private window" onClick={() => void fd.window.create({ private: true })}>
               <Lock size={16} strokeWidth={1.5} />
             </button>
           )}

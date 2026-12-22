@@ -959,6 +959,9 @@ html.fd-chrome-doc body {
 .omnibox {
   position: relative;
   flex: 1 1 auto;
+  /* Explicit floor: the input's intrinsic width (~150px) must not set it, and
+     the wrappers must not shrink below it or the omnibox spills over buttons. */
+  min-width: 96px;
   display: flex;
   align-items: center;
   height: 34px;
@@ -975,6 +978,7 @@ html.fd-chrome-doc body {
 }
 .omnibox input {
   flex: 1 1 auto;
+  width: 0;
   background: transparent;
   border: 0;
   outline: 0;
@@ -2316,7 +2320,6 @@ table.list th.num {
 }
 .omnibox-wrap {
   flex: 1 1 auto;
-  min-width: 0;
   display: flex;
 }
 .omnibox-row {
@@ -2324,7 +2327,17 @@ table.list th.num {
   align-items: center;
   gap: 6px;
   flex: 1 1 auto;
-  min-width: 0;
+}
+/* The chrome view narrows when a rail flyout opens (down to 280px): drop
+   secondary toolbar buttons in tiers instead of overflowing. */
+@media (max-width: 640px) {
+  .toolbar .tb-tier1 { display: none; }
+}
+@media (max-width: 520px) {
+  .toolbar .tb-tier2 { display: none; }
+}
+@media (max-width: 440px) {
+  .toolbar .tb-tier3 { display: none; }
 }
 .suggestions-footer {
   display: flex;
