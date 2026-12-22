@@ -3,7 +3,7 @@ import { WebContentsView, shell, type WebContents } from 'electron';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import type { ShieldCounters, TabState } from '../shared/types';
-import { normalizeNavUrl, isInternalUrl, parseInternalUrl } from '../shared/url';
+import { normalizeNavUrl, isInternalUrl, parseInternalUrl, restorableUrl } from '../shared/url';
 import { INTERNAL_TITLES, Tab } from './tab';
 import type { AppContext, TabManagerContract } from './contracts';
 import { IPC } from '../shared/ipc';
@@ -543,7 +543,7 @@ export class TabManager implements TabManagerContract {
   captureState(windowId: string): { url: string; title: string; favicon: string | null; pinned: boolean; muted: boolean; groupId: string | null }[] {
     // Private tabs are never part of the restorable session.
     return this.getWindowTabs(windowId).filter((t) => !t.isPrivate).map((t) => ({
-      url: t.url,
+      url: restorableUrl(t.url),
       title: t.title,
       favicon: t.favicon,
       pinned: t.isPinned,

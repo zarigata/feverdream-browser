@@ -340,3 +340,14 @@ export function formatDuration(seconds: number): string {
 export function launchUrlArg(argv: readonly string[]): string | null {
   return argv.find((a) => typeof a === 'string' && (/^https?:\/\//i.test(a) || /^feverdream:\/\//i.test(a))) ?? null;
 }
+
+/** A failed load shows feverdream://error?url=…; persist the page the user was on so restore retries it. */
+export function restorableUrl(url: string): string {
+  if (!url.startsWith('feverdream://error?')) return url;
+  try {
+    const target = new URL(url).searchParams.get('url');
+    return target && /^https?:\/\//i.test(target) ? target : url;
+  } catch {
+    return url;
+  }
+}
