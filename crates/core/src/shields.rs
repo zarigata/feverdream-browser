@@ -125,6 +125,38 @@ mod tests {
     use super::*;
 
     #[test]
+    fn same_site_oracle_and_resource_type_307() {
+        // Independent oracle: same eTLD+1, incl. two-level suffixes.
+        assert!(is_same_site("www.example.com", "mail.example.com"));
+        assert!(is_same_site("example.com", "www.example.com"));
+        assert!(is_same_site("a.b.example.co.uk", "c.example.co.uk"));
+        assert!(!is_same_site("example.co.uk", "other.co.uk"));
+        assert!(!is_same_site("example.com", "example.org"));
+        assert!(!is_same_site("example.com", "notexample.com"));
+        assert!(is_same_site("127.0.0.1", "127.0.0.1"));
+        assert!(!is_same_site("127.0.0.1", "127.0.0.2"));
+        assert!(!is_same_site("", "example.com"));
+        assert!(!is_same_site("example.com", ""));
+        // Exact-match short-circuit is case-sensitive (a == b only).
+        assert!(is_same_site("Example.COM", "Example.COM"));
+        // Resource-type oracle: aliases case-insensitive, canonical exact.
+        assert_eq!(map_resource_type(Some("DOCUMENT")), "mainFrame");
+        assert_eq!(map_resource_type(Some("Fetch")), "xhr");
+        assert_eq!(map_resource_type(Some("IFRAME")), "subFrame");
+        assert_eq!(map_resource_type(Some("subframe")), "subFrame");
+        assert_eq!(map_resource_type(Some("Csp_Report")), "cspReport");
+        assert_eq!(map_resource_type(Some(" mainFrame")), "other");
+        assert_eq!(map_resource_type(Some("mainFrame ")), "other");
+        assert_eq!(map_resource_type(None), "other");
+        // normalize_origin: scheme-less gains https; non-http(s) dropped.
+        assert_eq!(normalize_origin(Some("example.com")), "https://example.com/");
+        assert_eq!(normalize_origin(Some("http://example.com:8080/x")), "http://example.com:8080/");
+        assert_eq!(normalize_origin(Some("feverdream://newtab")), "");
+        assert_eq!(normalize_origin(Some("")), "");
+        assert_eq!(normalize_origin(None), "");
+    }
+
+    #[test]
     fn shields_parity_with_ts_oracle() {
         // Golden tables from apps/desktop/src/main/shields.ts over boundary
         // inputs: resource-type aliases/case, origin ports/schemes, same-site
