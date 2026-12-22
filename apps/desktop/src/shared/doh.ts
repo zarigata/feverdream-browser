@@ -1,4 +1,5 @@
 // DNS-over-HTTPS provider registry shared by settings UI and main process.
+import { isPrivateHostname } from './url';
 
 export interface DohProvider {
   id: string;
@@ -32,13 +33,7 @@ export function resolveDohUrl(provider: unknown): string | null {
   // able to reroute all DNS through loopback/private/metadata resolvers.
   if (/^https:\/\//i.test(value)) {
     try {
-      const host = new URL(value).hostname.toLowerCase().replace(/^\[|\]$/g, '');
-      const privateHost =
-        host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.local') ||
-        host === '::1' || host.startsWith('::ffff:') ||
-        /^(127\.|10\.|172\.(1[6-9]|2\d|3[01])\.|192\.168\.|169\.254\.|0\.|100\.(6[4-9]|[7-9]\d|12[0-7])\.)/.test(host) ||
-        /^(fe80|fc00|fd00|ff)/.test(host) || host.includes(':');
-      if (!privateHost) return value;
+      if (!isPrivateHostname(new URL(value).hostname)) return value;
     } catch { /* fall through */ }
   }
   return null;

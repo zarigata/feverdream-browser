@@ -252,6 +252,21 @@ export function urlOrigin(url: string): string {
   }
 }
 
+/**
+ * SSRF guard for URLs taken from synced or saved data: loopback, private, link-local,
+ * CGNAT, metadata and *.local hosts, plus every IPv6 literal. Trailing dots are
+ * stripped first ("localhost." resolves like "localhost").
+ */
+export function isPrivateHostname(hostname: string): boolean {
+  const host = hostname.toLowerCase().replace(/^\[|\]$/g, '').replace(/\.+$/, '');
+  return (
+    host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.local') ||
+    host === '::1' || host.startsWith('::ffff:') ||
+    /^(127\.|10\.|172\.(1[6-9]|2\d|3[01])\.|192\.168\.|169\.254\.|0\.|100\.(6[4-9]|[7-9]\d|12[0-7])\.)/.test(host) ||
+    /^(fe80|fc00|fd00|ff)/.test(host) || host.includes(':')
+  );
+}
+
 export function hostnameOf(url: string): string {
   try {
     return new URL(url).hostname.toLowerCase();

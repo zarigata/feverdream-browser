@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { DEFAULT_FILTER_LISTS } from '../shared/defaults';
 import type { FilterList } from '../shared/types';
+import { isPrivateHostname } from '../shared/url';
 
 export const LIST_FETCH_TIMEOUT_MS = 15000;
 
@@ -16,14 +17,7 @@ export function isPublicHttpsUrl(value: string): boolean {
   } catch {
     return false;
   }
-  if (parsed.protocol !== 'https:') return false;
-  const host = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, '');
-  return !(
-    host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.local') ||
-    host === '::1' || host.startsWith('::ffff:') ||
-    /^(127\.|10\.|172\.(1[6-9]|2\d|3[01])\.|192\.168\.|169\.254\.|0\.|100\.(6[4-9]|[7-9]\d|12[0-7])\.)/.test(host) ||
-    /^(fe80|fc00|fd00|ff)/.test(host) || host.includes(':')
-  );
+  return parsed.protocol === 'https:' && !isPrivateHostname(parsed.hostname);
 }
 /** Reject filter-list / resources payloads beyond this (real lists are ≤ a few MB). */
 export const MAX_LIST_BYTES = 25 * 1024 * 1024;

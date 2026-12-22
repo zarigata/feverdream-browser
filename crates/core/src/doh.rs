@@ -22,7 +22,7 @@ pub const DOH_PROVIDERS: &[DohProvider] = &[
 ];
 
 pub fn is_private_host(host: &str) -> bool {
-    let host = host.trim_start_matches('[').trim_end_matches(']');
+    let host = host.trim_start_matches('[').trim_end_matches(']').trim_end_matches('.');
     if host == "localhost" || host.ends_with(".localhost") || host.ends_with(".local") {
         return true;
     }
@@ -128,6 +128,14 @@ mod tests {
         assert_eq!(resolve_doh_url("https://[fe81::1]/"), None); // any ':' literal is private
         assert_eq!(resolve_doh_url("https://[ff02::1]/"), None); // multicast
         assert_eq!(resolve_doh_url("https://[2606:4700:4700::1111]/"), None); // any IPv6 literal blocked
+    }
+
+    #[test]
+    fn trailing_dot_hosts_blocked() {
+        for u in ["https://localhost./", "https://localhost../", "https://foo.localhost./", "https://nas.local./"] {
+            assert_eq!(resolve_doh_url(u), None, "{u}");
+        }
+        assert!(resolve_doh_url("https://dns.example.com./q").is_some());
     }
 
     #[test]

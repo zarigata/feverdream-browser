@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { BUILTIN_MODS } from '../shared/defaults';
+import { isPrivateHostname } from '../shared/url';
 import type { ModImportResult } from '../shared/ipc';
 import type { InstalledMod, ModManifest, ModSoundSet } from '../shared/types';
 import type { AppContext, ModsServiceContract } from './contracts';
@@ -685,13 +686,7 @@ export class ModsService implements ModsServiceContract {
     // SSRF guard: refuse loopback, private, link-local and *.local hosts —
     // a mod URL must point at a public server, never the local machine or
     // cloud metadata endpoints.
-    const host = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, '');
-    const isPrivate =
-      host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.local') ||
-      host === '::1' || host.startsWith('::ffff:') ||
-      /^(127\.|10\.|172\.(1[6-9]|2\d|3[01])\.|192\.168\.|169\.254\.|0\.|100\.(6[4-9]|[7-9]\d|12[0-7])\.)/.test(host) ||
-      /^(fe80|fc00|fd00|ff)/.test(host) || host.includes(':');
-    if (isPrivate) return { ok: false, error: 'mod URL must point at a public host' };
+    if (isPrivateHostname(parsed.hostname)) return { ok: false, error: 'mod URL must point at a public host' };
     const tmpFile = path.join(this.modsDir, 'tmp', `download-${randomUUID()}.fmod`);
     try {
       this.ensureDirs();

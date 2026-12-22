@@ -365,6 +365,7 @@ describe('ModsService', () => {
       'https://localhost/mod.fmod', 'https://127.0.0.1/mod.fmod', 'https://[::1]/mod.fmod',
       'https://10.0.0.5/mod.fmod', 'https://192.168.1.1/mod.fmod', 'https://172.16.0.9/mod.fmod',
       'https://169.254.169.254/latest/meta-data/', 'https://printer.local/mod.fmod',
+      'https://localhost./mod.fmod', 'https://printer.local./mod.fmod',
     ]) {
       const res = await svc.installUrl(u);
       expect(res.ok).toBe(false);
