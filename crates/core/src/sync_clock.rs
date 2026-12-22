@@ -121,6 +121,37 @@ mod tests {
     }
 
     #[test]
+    #[test]
+    fn bump_and_set_boundaries() {
+        // amount -1, 0, +1: bump always increases by at least 1
+        assert_eq!(bump_clock(&vv(&[("dev", 5)]), "dev", -1), vv(&[("dev", 6)]));
+        assert_eq!(bump_clock(&vv(&[("dev", 5)]), "dev", 0), vv(&[("dev", 6)]));
+        assert_eq!(bump_clock(&vv(&[("dev", 5)]), "dev", 1), vv(&[("dev", 6)]));
+        assert_eq!(bump_clock(&vv(&[]), "dev", -100), vv(&[("dev", 1)]));
+        // set counter -1, 0, +1: max semantics, never decreases
+        assert_eq!(set_clock_counter(&vv(&[("dev", 5)]), "dev", -1), vv(&[("dev", 5)]));
+        assert_eq!(set_clock_counter(&vv(&[("dev", 5)]), "dev", 0), vv(&[("dev", 5)]));
+        assert_eq!(set_clock_counter(&vv(&[("dev", 5)]), "dev", 6), vv(&[("dev", 6)]));
+        // set on empty with -1 inserts 0 (entry created then max(0, -1) = 0)
+        assert_eq!(set_clock_counter(&vv(&[]), "dev", -1), vv(&[("dev", 0)]));
+        // merge with negative/zero entries drops them (clone_clock filter)
+        assert_eq!(
+            merge_clocks(&vv(&[("a", -1), ("b", 0)]), &vv(&[("a", 2)])),
+            vv(&[("a", 2)])
+        );
+        // compare with zero/negative entries: missing keys count as 0
+        assert_eq!(compare_clocks(&vv(&[("a", -5)]), &vv(&[])), ClockRelation::Before);
+        assert_eq!(compare_clocks(&vv(&[("a", 0)]), &vv(&[])), ClockRelation::Equal);
+    }
+
+    #[test]
+    fn serialize_escapes_special_device_ids() {
+        assert_eq!(serialize_clock(&vv(&[("a\"b", 1)])), r#"{"a\"b":1}"#);
+        assert_eq!(serialize_clock(&vv(&[("a\\b", 1)])), r#"{"a\\b":1}"#);
+        assert_eq!(serialize_clock(&vv(&[("a\nb", 1)])), r#"{"a\u000ab":1}"#);
+        assert_eq!(serialize_clock(&vv(&[])), "{}");
+    }
+
     fn clone_drops_non_positive_and_serializes_sorted() {
         let dirty = vv(&[("b", 2), ("a", 0), ("c", -1)]);
         assert_eq!(clone_clock(&dirty), vv(&[("b", 2)]));

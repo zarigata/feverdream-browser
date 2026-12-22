@@ -201,37 +201,6 @@ function conflictCopy(loser: SyncRecord): SyncRecord {
   return { ...loser, id: syncRecordId(loser.collection, recordId), recordId, clock: cloneClock(loser.clock) };
 }
 
-function mergeSameKey(a: SyncRecord, b: SyncRecord): { primary: SyncRecord; extras: SyncRecord[] } {
-  const rel = compareClocks(a.clock, b.clock);
-  if (rel === 'after' || rel === 'before') {
-    const [winner, loser] = rel === 'after' ? [a, b] : [b, a];
-    // A dominating password from another device must not silently drop the
-    // dominated password: insertion order would otherwise decide whether the
-    // loser survives (e.g. two local rows for one key collapse before the
-    // remote row ever conflicts). Same-device supersession stays silent.
-    if (winner.collection === 'passwords' && !winner.deleted && !loser.deleted) {
-      const wLatest = latestDeviceEntry(winner.clock);
-      const lLatest = latestDeviceEntry(loser.clock);
-      if (wLatest.deviceId !== lLatest.deviceId) {
-        return { primary: winner, extras: [conflictCopy(loser)] };
-      }
-    }
-    return { primary: winner, extras: [] };
-  }
-  if (rel === 'equal') return { primary: compareWinner(a, b) >= 0 ? a : b, extras: [] };
-
-  // Concurrent writes.
-  if (a.collection === 'passwords' && !a.deleted && !b.deleted) {
-    // Never silently drop either password: keep the deterministic winner under
-    // the original recordId and preserve the loser as a conflict copy.
-    const aWins = compareWinner(a, b) >= 0;
-    const winner = aWins ? a : b;
-    const loser = aWins ? b : a;
-    return { primary: winner, extras: [conflictCopy(loser)] };
-  }
-  return { primary: compareWinner(a, b) >= 0 ? a : b, extras: [] };
-}
-
 /**
  * Deterministic merge of local and remote record sets.
  * - Version-vector dominance keeps the dominating record.

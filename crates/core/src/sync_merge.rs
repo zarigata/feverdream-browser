@@ -87,22 +87,6 @@ fn conflict_copy(loser: &SyncRecord) -> SyncRecord {
     }
 }
 
-fn merge_same_key(a: &SyncRecord, b: &SyncRecord) -> (SyncRecord, Vec<SyncRecord>) {
-    match compare_clocks(&a.clock, &b.clock) {
-        ClockRelation::After => (a.clone(), vec![]),
-        ClockRelation::Before => (b.clone(), vec![]),
-        ClockRelation::Equal => (if compare_winner(a, b) >= 0 { a.clone() } else { b.clone() }, vec![]),
-        ClockRelation::Concurrent => {
-            if a.collection == "passwords" && !a.deleted && !b.deleted {
-                let a_wins = compare_winner(a, b) >= 0;
-                let (winner, loser) = if a_wins { (a, b) } else { (b, a) };
-                return (winner.clone(), vec![conflict_copy(loser)]);
-            }
-            (if compare_winner(a, b) >= 0 { a.clone() } else { b.clone() }, vec![])
-        }
-    }
-}
-
 /// Port of `mergeBundles`. Groups records by key first, then reduces each
 /// group: folding in insertion order would let an intra-bundle duplicate
 /// collapse before a cross-bundle conflict is seen, making the result
