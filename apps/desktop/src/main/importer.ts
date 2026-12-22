@@ -245,15 +245,22 @@ export class Importer implements ImporterContract {
     }
   }
 
-  private walkFolder(node: ChromeBookmarkNode, folder: string | null, summary: ImportSummary): void {
-    if (!Array.isArray(node.children)) return;
-    for (const child of node.children) {
-      if (!isBookmarkNode(child)) continue;
-      if (child.type === 'folder') {
-        this.walkFolder(child, child.name ?? folder, summary);
-      } else {
-        this.importUrlNode(child, folder, summary);
+  // Iterative pre-order walk (same order as recursion): a hostile Bookmarks
+  // file can nest folders deeper than the call stack.
+  private walkFolder(root: ChromeBookmarkNode, rootFolder: string | null, summary: ImportSummary): void {
+    const stack: { node: ChromeBookmarkNode; folder: string | null }[] = [];
+    const pushChildren = (node: ChromeBookmarkNode, folder: string | null) => {
+      if (!Array.isArray(node.children)) return;
+      for (let i = node.children.length - 1; i >= 0; i--) {
+        const child = node.children[i];
+        if (isBookmarkNode(child)) stack.push({ node: child, folder });
       }
+    };
+    pushChildren(root, rootFolder);
+    while (stack.length) {
+      const { node, folder } = stack.pop()!;
+      if (node.type === 'folder') pushChildren(node, node.name ?? folder);
+      else this.importUrlNode(node, folder, summary);
     }
   }
 
