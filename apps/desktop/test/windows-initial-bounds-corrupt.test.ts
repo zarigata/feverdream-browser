@@ -48,3 +48,17 @@ describe('initial window bounds from a corrupt window-state.json', () => {
     expect(boundsFor('{"x":100,"y":100,"width":1200,"height":800}')).toEqual({ x: 100, y: 100, width: 1200, height: 800 });
   });
 });
+
+describe('restored window size at the window minimum (760x480): -1 / at / +1 (variation 75)', () => {
+  // Oracle: the BaseWindow refuses anything below minWidth/minHeight, so any saved size
+  // the user could actually have comes back unchanged (only capped by the work area).
+  const expectW = (w: number) => Math.min(Math.max(w, 760), work.width);
+  const expectH = (h: number) => Math.min(Math.max(h, 480), work.height);
+  for (const [w, h] of [[759, 479], [760, 480], [761, 481], [939, 599], [940, 600], [941, 601], [1440, 875], [1441, 876]]) {
+    it(`${w}x${h}`, () => {
+      const b = boundsFor(JSON.stringify({ x: 100, y: 100, width: w, height: h }));
+      expect({ width: b.width, height: b.height }).toEqual({ width: expectW(w), height: expectH(h) });
+      expect({ x: b.x, y: b.y }).toEqual({ x: 100, y: 100 });
+    });
+  }
+});

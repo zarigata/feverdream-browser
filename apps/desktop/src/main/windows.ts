@@ -46,6 +46,10 @@ interface PersistedWindowState {
   height: number;
 }
 
+/** Restore uses the same floor, or a window the user shrank comes back larger. */
+const MIN_WIDTH = 760;
+const MIN_HEIGHT = 480;
+
 export class WindowManager implements WindowManagerContract {
   readonly records = new Map<string, BrowserWindowRecord>();
   private readonly tabManager: TabManager;
@@ -111,8 +115,8 @@ export class WindowManager implements WindowManagerContract {
   private initialBounds(): { x?: number; y?: number; width: number; height: number } {
     const saved = this.windowStateFile.get() as Partial<Record<keyof PersistedWindowState, unknown>> | null;
     const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? Math.round(v) : undefined);
-    const width = Math.max(940, num(saved?.width) || 1320);
-    const height = Math.max(600, num(saved?.height) || 860);
+    const width = Math.max(MIN_WIDTH, num(saved?.width) || 1320);
+    const height = Math.max(MIN_HEIGHT, num(saved?.height) || 860);
     const x = num(saved?.x);
     const y = num(saved?.y);
     if (x !== undefined && y !== undefined) {
@@ -134,8 +138,8 @@ export class WindowManager implements WindowManagerContract {
 
     const base = new BaseWindow({
       ...bounds,
-      minWidth: 760,
-      minHeight: 480,
+      minWidth: MIN_WIDTH,
+      minHeight: MIN_HEIGHT,
       title: isPrivate ? 'FeverDream (Private)' : 'FeverDream',
       backgroundColor: '#141415',
       show: false,

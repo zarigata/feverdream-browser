@@ -8,8 +8,8 @@ import { StateFile } from '../src/main/state';
 // minus the Electron `screen` calls (deferred headless). The display-clamp
 // step (Math.min against primary workArea) is modelled with a fake primary.
 function clampBounds(saved: Partial<{ x: number; y: number; width: number; height: number }>, primary = { width: 1920, height: 1080 }) {
-  const width = Math.max(940, saved.width || 1320);
-  const height = Math.max(600, saved.height || 860);
+  const width = Math.max(760, saved.width || 1320);
+  const height = Math.max(480, saved.height || 860);
   return { width: Math.min(width, primary.width), height: Math.min(height, primary.height) };
 }
 
@@ -25,12 +25,12 @@ describe('PersistedWindowState bounds (StateFile + initialBounds clamp)', () => 
 
   it('clamp: -1, 0, +1 and oversized dimensions', () => {
     expect(clampBounds({})).toEqual({ width: 1320, height: 860 }); // defaults
-    expect(clampBounds({ width: -1, height: -1 })).toEqual({ width: 940, height: 600 });
+    expect(clampBounds({ width: -1, height: -1 })).toEqual({ width: 760, height: 480 });
     expect(clampBounds({ width: 0, height: 0 })).toEqual({ width: 1320, height: 860 }); // 0 is falsy -> default
-    expect(clampBounds({ width: 1, height: 1 })).toEqual({ width: 940, height: 600 });
-    expect(clampBounds({ width: 939, height: 599 })).toEqual({ width: 940, height: 600 }); // -1 below min
-    expect(clampBounds({ width: 940, height: 600 })).toEqual({ width: 940, height: 600 }); // exactly at min
-    expect(clampBounds({ width: 941, height: 601 })).toEqual({ width: 941, height: 601 }); // +1 above min
+    expect(clampBounds({ width: 1, height: 1 })).toEqual({ width: 760, height: 480 });
+    expect(clampBounds({ width: 759, height: 479 })).toEqual({ width: 760, height: 480 }); // -1 below min
+    expect(clampBounds({ width: 760, height: 480 })).toEqual({ width: 760, height: 480 }); // exactly at min
+    expect(clampBounds({ width: 761, height: 481 })).toEqual({ width: 761, height: 481 }); // +1 above min
     expect(clampBounds({ width: 5000, height: 4000 })).toEqual({ width: 1920, height: 1080 }); // display cap
     expect(clampBounds({ width: 1920, height: 1080 })).toEqual({ width: 1920, height: 1080 }); // exactly at cap
     expect(clampBounds({ width: 1921, height: 1081 })).toEqual({ width: 1920, height: 1080 }); // +1 over cap
