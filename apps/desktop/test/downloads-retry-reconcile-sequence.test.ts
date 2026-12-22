@@ -78,7 +78,7 @@ describe('DownloadManager retry / reconcile sequence', () => {
       repo.upsert(item(state, state, T0));
       await expect(manager.retry(state)).resolves.toBeUndefined();
       // Row itself is untouched by the (failed) retry attempt.
-      expect(repo.get(state)!.state).toBe(state);
+      expect(repo.get(state)!.state).toBe(state === 'failed' ? 'interrupted' : state);
     }
   });
 

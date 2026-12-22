@@ -55,7 +55,7 @@ describe('DownloadsManager.reconcileStale', () => {
     expect(byId['b']!.state).toBe('interrupted');
     expect(byId['b']!.endTime).toBe(12345); // preserved
     expect(byId['c']!.state).toBe('completed'); // terminal untouched
-    expect(byId['d']!.state).toBe('failed'); // failed untouched
+    expect(byId['d']!.state).toBe('interrupted'); // unknown state reads back as interrupted
   });
 
   it('idempotent: a second reconcile leaves rows unchanged', () => {

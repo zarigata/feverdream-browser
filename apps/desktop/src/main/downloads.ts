@@ -17,20 +17,28 @@ interface DownloadRow {
   danger: number;
 }
 
+const STATES = new Set<string>(['progressing', 'completed', 'cancelled', 'interrupted', 'paused']);
+const bytes = (n: unknown) => (Number.isSafeInteger(n) && (n as number) > 0 ? (n as number) : 0);
+const time = (n: unknown) => (Number.isSafeInteger(n) && (n as number) > 0 && (n as number) <= 8.64e15 ? (n as number) : undefined);
+
+/** Rows come from disk and may be damaged; the UI must never see impossible values. */
 function rowToItem(row: DownloadRow): DownloadItem {
+  const receivedBytes = bytes(row.received_bytes);
+  const totalBytes = bytes(row.total_bytes);
+  const endTime = time(row.end_time);
   const item: DownloadItem = {
     id: row.id,
     url: row.url,
-    filename: row.filename,
+    filename: row.filename?.trim() || row.save_path?.split(/[\\/]/).pop() || 'download',
     savePath: row.save_path,
-    totalBytes: row.total_bytes ?? 0,
-    receivedBytes: row.received_bytes ?? 0,
-    state: row.state as DownloadItem['state'],
+    totalBytes: receivedBytes > totalBytes ? 0 : totalBytes,
+    receivedBytes,
+    state: STATES.has(row.state) ? (row.state as DownloadItem['state']) : 'interrupted',
     paused: !!row.paused,
-    startTime: row.start_time,
+    startTime: time(row.start_time) ?? endTime ?? 0,
     mimeType: row.mime_type ?? '',
   };
-  if (row.end_time !== null && row.end_time !== undefined) item.endTime = row.end_time;
+  if (endTime !== undefined) item.endTime = endTime;
   if (row.danger) item.danger = true;
   return item;
 }

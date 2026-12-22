@@ -44,8 +44,10 @@ describe('DownloadsRepo state transition matrix', () => {
         repo.upsert(item(from, 10));
         repo.upsert(item(to, 20));
         const stored = repo.list()[0]!;
-        const shouldAbsorb = TERMINAL.includes(from) && LIVE.includes(to);
-        expect(stored.state, `${from} -> ${to}`).toBe(shouldAbsorb ? from : to);
+        // Unknown states ("failed" is not one the app writes) read back as interrupted, a terminal state.
+        const readBack = (s: DownloadState) => (s === 'failed' ? 'interrupted' : s);
+        const shouldAbsorb = TERMINAL.includes(readBack(from)) && LIVE.includes(to);
+        expect(stored.state, `${from} -> ${to}`).toBe(readBack(shouldAbsorb ? from : to));
         expect(stored.receivedBytes, `${from} -> ${to}`).toBe(shouldAbsorb ? 10 : 20);
       }
     }

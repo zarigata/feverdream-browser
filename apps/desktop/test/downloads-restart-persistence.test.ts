@@ -89,7 +89,7 @@ describe('DownloadsRepo restart persistence', () => {
     expect(new DownloadsRepo({ db: db2 } as unknown as AppContext).list()).toHaveLength(0);
   });
 
-  it('a row with an unknown state string passes through list() unchanged (no validation)', () => {
+  it('a row with an unknown state string reads back as interrupted', () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fd-dlr4-'));
     dirs.push(dir);
     const db = new Db(path.join(dir, 'test.db'));
@@ -100,6 +100,6 @@ describe('DownloadsRepo restart persistence', () => {
       'dl-x', 'https://ex.example/x', 'x.bin', '/tmp/x.bin', 10, 5, 'mysterious', 0, T0, null, '', 0,
     );
     const repo = new DownloadsRepo({ db } as unknown as AppContext);
-    expect(repo.list()[0]!.state).toBe('mysterious');
+    expect(repo.list()[0]!.state).toBe('interrupted');
   });
 });

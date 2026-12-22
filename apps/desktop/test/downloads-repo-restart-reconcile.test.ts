@@ -49,13 +49,13 @@ describe('DownloadsRepo restart reconcile', () => {
     expect(reopened.get('done')!.state).toBe('interrupted');
   });
 
-  it('corrupt row state surfaces verbatim (no coercion), endTime only when present', () => {
+  it('corrupt row state reads back as interrupted, endTime only when present', () => {
     const dbPath = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'fd-dl4-')), 't.db');
     const db = new Db(dbPath);
     db.run(`INSERT INTO downloads (id, url, filename, save_path, total_bytes, received_bytes, state, paused, start_time, end_time, mime_type, danger)
             VALUES ('x', 'https://e/', 'x', '/tmp/x', 1, 0, 'weird', 0, 5, NULL, '', 0)`);
     const repo = makeRepo(dbPath);
-    expect(repo.get('x')!.state).toBe('weird' as never);
+    expect(repo.get('x')!.state).toBe('interrupted');
     expect('endTime' in repo.get('x')!).toBe(false);
   });
 });

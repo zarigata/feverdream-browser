@@ -234,6 +234,7 @@ export function timeAgo(ts: number): string {
 }
 
 export function formatDate(ts: number): string {
+  if (!Number.isFinite(ts) || ts <= 0 || ts > 8.64e15) return '—';
   return new Date(ts).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 }
 
