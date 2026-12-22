@@ -7,7 +7,7 @@ import path from 'node:path';
 import { StateFile } from './state';
 import { log } from './logger';
 import {
-  MAX_PACKAGE_BYTES, isValidExtensionDirId, localExtensionId, localizeMessage, parseWebStoreId,
+  MAX_PACKAGE_BYTES, MAX_PACKAGE_ENTRIES, MAX_UNPACKED_BYTES, isValidExtensionDirId, localExtensionId, localizeMessage, parseWebStoreId,
   planExtraction, unwrapCrx, validateExtensionManifest, webStoreDownloadUrl,
   type ExtensionManifestInfo,
 } from './extension-package';
@@ -42,6 +42,8 @@ export interface ExtensionsServiceOptions {
   fetchImpl?: typeof fetch;
   /** Package size cap; defaults to MAX_PACKAGE_BYTES. */
   maxPackageBytes?: number;
+  /** Unpacked size cap for folder installs; defaults to MAX_UNPACKED_BYTES. */
+  maxUnpackedBytes?: number;
   onChanged?: (list: InstalledExtension[]) => void;
 }
 
@@ -151,7 +153,9 @@ export class ExtensionsService {
   async installFromFolder(folder: string): Promise<ExtensionInstallResult> {
     let raw: unknown;
     try {
-      raw = JSON.parse(fs.readFileSync(path.join(folder, 'manifest.json'), 'utf8').replace(/^\uFEFF/, ''));
+      const manifestPath = path.join(folder, 'manifest.json');
+      if (!fs.lstatSync(manifestPath).isFile()) throw new Error('not a regular file');
+      raw = JSON.parse(fs.readFileSync(manifestPath, 'utf8').replace(/^\uFEFF/, ''));
     } catch {
       return { ok: false, error: 'the folder has no readable manifest.json' };
     }
@@ -160,7 +164,7 @@ export class ExtensionsService {
     const id = localExtensionId(manifest.value.name);
     const staging = this.stagingDir(id);
     try {
-      fs.cpSync(folder, staging, { recursive: true, dereference: false, filter: (src) => !path.basename(src).startsWith('._') });
+      this.copyRegularFiles(folder, staging);
     } catch (err) {
       fs.rmSync(staging, { recursive: true, force: true });
       return { ok: false, error: `copy failed: ${(err as Error).message}` };
@@ -311,6 +315,33 @@ export class ExtensionsService {
     const staging = path.join(this.dir, `.staging-${id}-${process.pid}-${Date.now()}`);
     fs.mkdirSync(staging, { recursive: true });
     return staging;
+  }
+
+  /**
+   * Copies only regular files and directories: symlinks could expose files
+   * outside the folder through chrome-extension:// URLs, or loop forever.
+   */
+  private copyRegularFiles(from: string, to: string): void {
+    const limit = this.opts.maxUnpackedBytes ?? MAX_UNPACKED_BYTES;
+    let bytes = 0;
+    let entries = 0;
+    const walk = (src: string, dst: string) => {
+      for (const e of fs.readdirSync(src, { withFileTypes: true })) {
+        if (e.name.startsWith('._')) continue;
+        const s = path.join(src, e.name);
+        const d = path.join(dst, e.name);
+        if (e.isDirectory()) {
+          fs.mkdirSync(d);
+          walk(s, d);
+        } else if (e.isFile()) {
+          bytes += fs.statSync(s).size;
+          if (++entries > MAX_PACKAGE_ENTRIES) throw new Error(`too many files (over ${MAX_PACKAGE_ENTRIES})`);
+          if (bytes > limit) throw new Error(`folder too large (over ${Math.round(limit / 1048576)} MB)`);
+          fs.copyFileSync(s, d);
+        }
+      }
+    };
+    walk(from, to);
   }
 
   private maxPackageBytes(): number {
