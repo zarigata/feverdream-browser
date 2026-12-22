@@ -1,6 +1,6 @@
 {
   "name": "@feverdream/site",
-  "version": "0.2.62",
+  "version": "0.2.63",
   "private": true,
   "description": "www.feverdream.dev official website",
   "scripts": {
