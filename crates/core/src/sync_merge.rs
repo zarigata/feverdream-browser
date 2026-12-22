@@ -636,4 +636,22 @@ mod tests {
             assert_eq!(ab, merge_bundles(&b, &a));
         }
     }
+
+    #[test]
+    fn prune_tombstones_cutoff_boundary_277() {
+        // cutoff = now - retention = 2000 - 1000 = 1000. Strict `< cutoff`:
+        // updated_at == 999 pruned, == 1000 kept, == 1001 kept; live old rows kept.
+        let records = vec![
+            rec("bookmarks", "below", 999, true, &[("a", 1)]),
+            rec("bookmarks", "at", 1000, true, &[("a", 1)]),
+            rec("bookmarks", "above", 1001, true, &[("a", 1)]),
+            rec("bookmarks", "live_old", 0, false, &[("a", 1)]),
+        ];
+        let kept = prune_tombstones(&records, 2000, 1000);
+        let ids: Vec<&str> = kept.iter().map(|r| r.record_id.as_str()).collect();
+        assert_eq!(ids, vec!["at", "above", "live_old"]);
+        // retention 0: only tombstones strictly before `now` pruned.
+        let kept0 = prune_tombstones(&records, 1000, 0);
+        assert_eq!(kept0.len(), 3); // "below" (999 < 1000) pruned; "at" (== now) kept
+    }
 }
