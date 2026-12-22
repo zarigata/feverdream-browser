@@ -27,6 +27,11 @@ pub fn looks_like_url(input: String) -> bool {
 }
 
 #[napi]
+pub fn fuzzy_score(query: String, text: String) -> f64 {
+    scoring::fuzzy_score(&query, &text)
+}
+
+#[napi]
 pub fn domain_of(url: String) -> String {
     scoring::domain_of(&url)
 }
