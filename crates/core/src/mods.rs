@@ -209,6 +209,18 @@ mod tests {
     }
 
     #[test]
+    fn theme_value_length_and_control_boundaries_297() {
+        assert!(is_safe_theme_value(&"x".repeat(199)));
+        assert!(is_safe_theme_value(&"x".repeat(200))); // exactly at cap
+        assert!(!is_safe_theme_value(&"x".repeat(201))); // one over
+        assert!(is_safe_theme_value("a b")); // 0x20 space allowed
+        assert!(!is_safe_theme_value("a\u{1f}b")); // 0x1f control rejected
+        assert!(!is_safe_theme_value("a\u{7f}b")); // DEL rejected
+        assert!(is_safe_theme_value("a\u{80}b")); // 0x80 not < 0x20, allowed
+        assert!(is_safe_theme_value("url")); // no paren -> allowed (needs '(')
+    }
+
+    #[test]
     fn theme_value_whitespace_paren() {
         assert!(!is_safe_theme_value("url (x)")); // url\s*(
         assert!(!is_safe_theme_value("a expression (x)"));
