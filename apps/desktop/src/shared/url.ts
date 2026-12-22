@@ -335,3 +335,8 @@ export function formatDuration(seconds: number): string {
   if (h > 0) return `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
   return `${m}:${String(s).padStart(2, '0')}`;
 }
+
+/** First http(s)/feverdream URL in a launch argv (OS "open link with" / default browser). */
+export function launchUrlArg(argv: readonly string[]): string | null {
+  return argv.find((a) => typeof a === 'string' && (/^https?:\/\//i.test(a) || /^feverdream:\/\//i.test(a))) ?? null;
+}

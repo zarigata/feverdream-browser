@@ -40,6 +40,7 @@ import { APP_ID, APP_NAME, APP_URL, DEFAULT_SETTINGS, INTERNAL_PAGE_URLS } from 
 import { resolveDohUrl } from '../shared/doh';
 import { parseLocalDnsRules, fitHostResolverRules, hostResolverRulesBudget } from '../shared/local-dns';
 import { IPC } from '../shared/ipc';
+import { launchUrlArg } from '../shared/url';
 import type { AppContext } from './contracts';
 import type { EngineInfo, ShieldCounters } from '../shared/types';
 import { log } from './logger';
@@ -484,8 +485,11 @@ async function boot(): Promise<void> {
   /* ------------------- restore or open first window -------------------- */
 
   const firstWindow = await windows.restoreSession();
+  const launchUrl = launchUrlArg(process.argv);
   if (!firstWindow) {
-    await windows.create({});
+    await windows.create(launchUrl ? { url: launchUrl } : {});
+  } else if (launchUrl) {
+    await context.tabs.create(firstWindow, { url: launchUrl, active: true });
   }
 
   nativeTheme.on('updated', () => {
@@ -693,7 +697,7 @@ app.on('second-instance', (_event, argv) => {
   // Focus the existing window; open any URL argument passed by the OS.
   const wid = windows?.getActiveWindowId();
   if (wid) void windows?.focus(wid);
-  const urlArg = argv.find((a) => /^https?:\/\//i.test(a) || /^feverdream:\/\//i.test(a));
+  const urlArg = launchUrlArg(argv);
   if (urlArg && windows) {
     const target = windows.getActiveWindowId();
     if (target) {
