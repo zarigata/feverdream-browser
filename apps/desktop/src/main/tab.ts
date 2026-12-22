@@ -242,6 +242,13 @@ export class Tab extends EventEmitter<TabEvents> {
       this.emitChange();
     });
 
+    wc.on('did-navigate', (_e, url) => {
+      if (!this.pendingFailedEntry || !url.includes('feverdream%3A%2F%2Ferror')) return;
+      const failed = this.pendingFailedEntry;
+      this.pendingFailedEntry = null;
+      this.dropFailedEntry(failed);
+    });
+
     wc.on('did-fail-load', (_e, errorCode, errorDescription, validatedURL, isMainFrame) => {
       if (!isMainFrame || errorCode === -3 /* ERR_ABORTED */) return;
       if (validatedURL && validatedURL.startsWith('feverdream://')) return;
@@ -250,6 +257,8 @@ export class Tab extends EventEmitter<TabEvents> {
       this.security = 'internal';
       this.title = 'Page unavailable';
       this.loading = false;
+      const failed = validatedURL || '';
+      this.pendingFailedEntry = failed;
       void this.loadInternalUrl(errUrl);
       this.emitChange();
     });
@@ -299,6 +308,22 @@ export class Tab extends EventEmitter<TabEvents> {
 
     // Block downloads that target internal pages; normal downloads are handled by session.
     void initialUrl;
+  }
+
+  private pendingFailedEntry: string | null = null;
+
+  /** The failed load leaves its own entry under the error page; Back would re-fail into it forever. */
+  private dropFailedEntry(failedUrl: string): void {
+    try {
+      const h = this.webContents?.navigationHistory;
+      if (!h || !failedUrl) return;
+      const active = h.getActiveIndex();
+      const i = active - 1;
+      const errorDoc = h.getEntryAtIndex(active)?.url ?? '';
+      if (i >= 0 && errorDoc.includes('feverdream%3A%2F%2Ferror') && h.getEntryAtIndex(i)?.url === failedUrl && h.removeEntryAtIndex(i)) this.emitChange();
+    } catch {
+      /* history API unavailable */
+    }
   }
 
   private async loadInternalUrl(url: string): Promise<void> {
