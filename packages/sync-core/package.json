@@ -1,6 +1,6 @@
 {
   "name": "@feverdream/sync-core",
-  "version": "0.2.297",
+  "version": "0.2.298",
   "private": true,
   "type": "module",
   "main": "./src/index.ts",
