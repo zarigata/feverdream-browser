@@ -351,13 +351,36 @@ export class BookmarksRepo implements BookmarksRepoContract {
       key,
     );
     if (direct) return rowToBookmark(direct);
-    // Legacy rows may store the raw URL form; match by re-canonicalizing
-    // stored rows (finds by URL are rare enough for a scan).
-    const rows = this.db.all<BookmarkRow>(
-      'SELECT id, url, title, favicon, folder, sort_order, created_at, updated_at FROM bookmarks',
-    );
-    const legacy = rows.find((r) => bookmarkKey(r.url) === key);
-    return legacy ? rowToBookmark(legacy) : null;
+    // Legacy rows may store the raw URL form. A per-miss scan made every
+    // star check / import O(n) with a URL parse per row, so canonicalize them
+    // once; only rows whose key is already taken stay legacy (tracked here).
+    if (!this.legacyIndex) {
+      this.legacyIndex = this.canonicalizeLegacyRows();
+      const migrated = this.db.get<BookmarkRow>(
+        'SELECT id, url, title, favicon, folder, sort_order, created_at, updated_at FROM bookmarks WHERE url = ?',
+        key,
+      );
+      if (migrated) return rowToBookmark(migrated);
+    }
+    const legacyId = this.legacyIndex.get(key);
+    return legacyId ? this.findById(legacyId) : null;
+  }
+
+  private legacyIndex: Map<string, string> | null = null;
+
+  private canonicalizeLegacyRows(): Map<string, string> {
+    const left = new Map<string, string>();
+    const rows = this.db.all<{ id: string; url: string }>('SELECT id, url FROM bookmarks');
+    for (const r of rows) {
+      const key = bookmarkKey(r.url);
+      if (!key || key === r.url) continue;
+      try {
+        this.db.run('UPDATE bookmarks SET url = ? WHERE id = ?', key, r.id);
+      } catch {
+        if (!left.has(key)) left.set(key, r.id);
+      }
+    }
+    return left;
   }
 
   private findById(id: string): Bookmark | null {
