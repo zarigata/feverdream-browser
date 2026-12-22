@@ -74,7 +74,8 @@ export function useBrowserState() {
         setTabs((prev) => {
           const byId = new Map(prev.map((t) => [t.id, t]));
           const ordered = ev.tabIds.map((id) => byId.get(id)).filter((t): t is TabState => !!t);
-          return ordered.length === prev.length ? ordered : prev;
+          // Main's list is authoritative: tabs missing from it moved to another window.
+          return ordered.length === ev.tabIds.length ? ordered : prev;
         });
       }),
     );

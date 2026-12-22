@@ -128,6 +128,8 @@ export class TabManager implements TabManagerContract {
     }
 
     this.windows.broadcast(IPC.tabCreated, tab.snapshot(), { windowId });
+    // The strip appends created tabs; send the real order when inserted mid-strip.
+    if (ids[ids.length - 1] !== tab.id) this.windows.broadcast(IPC.tabMoved, { tabIds: [...ids], windowId }, { windowId });
     this.ctx.bus.emit('tab:created', { tabId: tab.id, windowId });
     return tab.snapshot();
   }
@@ -357,6 +359,8 @@ export class TabManager implements TabManagerContract {
     const insertAt = this.zoneIndex(newIds, tab.isPinned, typeof index === 'number' ? index : newIds.length);
     newIds.splice(insertAt, 0, tabId);
     this.order.set(windowId, newIds);
+    const left = this.order.get(oldWindow) ?? [];
+    if (left.length) this.windows.broadcast(IPC.tabMoved, { tabIds: [...left], windowId: oldWindow }, { windowId: oldWindow });
 
     const oldBase = this.windows.getBaseWindow(oldWindow);
     const newBase = this.windows.getBaseWindow(windowId);
@@ -382,9 +386,9 @@ export class TabManager implements TabManagerContract {
     } else {
       this.windows.applyLayout(oldWindow);
     }
-    await this.activate(tabId, windowId);
-    this.windows.broadcast(IPC.tabMoved, { tabIds: newIds, windowId }, { windowId });
     tab.emitChange();
+    await this.activate(tabId, windowId);
+    this.windows.broadcast(IPC.tabMoved, { tabIds: [...newIds], windowId }, { windowId });
   }
 
   async reorder(windowId: string, tabIds: string[]): Promise<void> {
