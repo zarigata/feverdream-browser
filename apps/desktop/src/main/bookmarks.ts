@@ -71,7 +71,11 @@ function decodeEntities(s: string): string {
     if (k === 'gt') return '>';
     if (k === 'amp') return '&';
     const code = k.startsWith('#x') ? parseInt(k.slice(2), 16) : parseInt(k.slice(1), 10);
-    return Number.isFinite(code) && code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : m;
+    // Surrogates (0xD800-0xDFFF) are not scalar values: String.fromCodePoint
+    // would silently substitute U+FFFD. Keep the literal entity instead.
+    return Number.isFinite(code) && code > 0 && code <= 0x10ffff && !(code >= 0xd800 && code <= 0xdfff)
+      ? String.fromCodePoint(code)
+      : m;
   });
 }
 
