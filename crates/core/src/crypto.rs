@@ -326,6 +326,34 @@ mod tests {
     }
 
     #[test]
+    #[test]
+    fn kdf_lenient_decode_agrees_with_strict_317() {
+        // Independently derived oracle: lenient length estimate must
+        // accept exactly the same salts as a strict decode of lengths
+        // 7/8/64/65, and algorithm match is exact (case-sensitive).
+        let enc = |n: usize| -> String {
+            const A: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+            let mut out = String::new();
+            let mut acc: u32 = 0; let mut bits = 0;
+            for _ in 0..n {
+                acc = (acc << 8) | b'A' as u32; bits += 8;
+                while bits >= 6 { out.push(A[((acc >> (bits - 6)) & 63) as usize] as char); bits -= 6; }
+            }
+            if bits > 0 { out.push(A[((acc << (6 - bits)) & 63) as usize] as char); }
+            while out.len() % 4 != 0 { out.push('='); }
+            out
+        };
+        let base = KdfParams { algorithm: "argon2id".into(), memory_kib: 64 * 1024, iterations: 3, parallelism: 4, hash_length: 32, salt_b64: "QUJDREVGR0g=".into() };
+        for (n, ok) in [(7, false), (8, true), (64, true), (65, false)] {
+            let mut q = base.clone(); q.salt_b64 = enc(n);
+            assert_eq!(validate_kdf_params(&q).is_ok(), ok, "salt {n}");
+        }
+        for algo in ["Argon2id", "ARGON2ID", "argon2i", "argon2id ", ""] {
+            let mut q = base.clone(); q.algorithm = algo.into();
+            assert!(validate_kdf_params(&q).is_err(), "algo {algo:?}");
+        }
+    }
+
     fn kdf_negative_and_bad_base64_salts_rejected() {
         let base = KdfParams {
             algorithm: "argon2id".into(), memory_kib: 64 * 1024, iterations: 3,
