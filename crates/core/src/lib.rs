@@ -5,6 +5,7 @@
 //! parity harness proves byte-for-byte agreement; this crate is the Rust
 //! reference implementation for the security boundary.
 
+pub mod address;
 pub mod doh;
 pub mod permissions;
 pub mod download;

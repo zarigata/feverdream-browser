@@ -1,0 +1,156 @@
+//! Omnibox address classification ported from `apps/desktop/src/shared/url.ts`:
+//! `hasScheme`, `validAuthority`, `looksLikeUrl`, `validPort`, `validIPv4`.
+//! Pure; no search-engine data (that stays in TypeScript for now).
+
+const MAX_PORT: u32 = 65535;
+
+fn is_decimal_digits(s: &str) -> bool { !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit()) }
+
+/// Port of `validPort`: decimal-only port in 1..=65535 after a colon.
+pub fn valid_port(value: &str) -> bool {
+    let Some(idx) = value.find(':') else { return true };
+    if has_scheme(value) { return true; } // scheme colon, not a port
+    let raw = value[idx + 1..].split(['/', '?', '#']).next().unwrap_or("");
+    is_decimal_digits(raw) && raw.parse::<u32>().is_ok_and(|p| (1..=MAX_PORT).contains(&p))
+}
+
+/// Port of `validIPv4`: dotted quad, each octet 0-255, decimal only.
+pub fn valid_ipv4(value: &str) -> bool {
+    let host = value.split([':', '/']).next().unwrap_or("");
+    let parts: Vec<&str> = host.split('.').collect();
+    parts.len() == 4 && parts.iter().all(|p| p.len() <= 3 && is_decimal_digits(p) && p.parse::<u32>().is_ok_and(|n| n <= 255))
+}
+
+const BARE_TLD: &[&str] = &[
+    "co.uk", "com.br", "com.au", "co.jp", "com.mx", "co.in",
+    "org.uk", "net.au", "com.ar", "com.tr",
+];
+
+fn is_bare_tld(value: &str) -> bool {
+    BARE_TLD.contains(&value.split([':', '/']).next().unwrap_or("").to_ascii_lowercase().as_str())
+}
+
+/// Port of `hasScheme`: scheme grammar, but dotted prefixes (host:port)
+/// and digit-prefixed remainders are not schemes.
+pub fn has_scheme(value: &str) -> bool {
+    let Some(idx) = value.find(':') else { return false };
+    let prefix = &value[..idx];
+    let mut chars = prefix.chars();
+    if !matches!(chars.next(), Some(c) if c.is_ascii_alphabetic()) { return false; }
+    if !chars.all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '-' | '.')) { return false; }
+    if prefix.contains('.') { return false; }
+    let rest = &value[idx + 1..];
+    let first_segment = rest.split(['/', '?', '#']).next().unwrap_or(rest);
+    !(is_decimal_digits(first_segment) && !first_segment.is_empty())
+}
+
+fn port_ok(host: &str) -> bool {
+    let Some(idx) = host.find(':') else { return true };
+    let raw = host[idx + 1..].split(['/', '?', '#']).next().unwrap_or("");
+    is_decimal_digits(raw) && raw.parse::<u32>().is_ok_and(|p| (1..=MAX_PORT).contains(&p))
+}
+
+/// Port of `validAuthority`: checks ports and IPv4 octets for `scheme://`
+/// URLs; opaque schemes (mailto:) pass.
+pub fn valid_authority(value: &str) -> bool {
+    let Some(scheme_end) = value.find("://") else { return true };
+    let scheme = &value[..scheme_end];
+    if scheme.is_empty() || !scheme.chars().next().is_some_and(|c| c.is_ascii_alphabetic())
+        || !scheme.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '-' | '.')) {
+        return true; // not a scheme:// URL
+    }
+    let authority = value[scheme_end + 3..].split(['/', '?', '#']).next().unwrap_or("");
+    let authority = match authority.rfind('@') {
+        Some(at) => &authority[at + 1..],
+        None => authority,
+    };
+    if let Some(rest) = authority.strip_prefix('[') {
+        let Some(end) = rest.find(']') else { return false };
+        let after = &rest[end + 1..];
+        return after.is_empty() || (after.starts_with(':') && port_ok(&format!("[{after}")));
+    }
+    let looks_ipv4 = {
+        let host = authority.split(':').next().unwrap_or("");
+        let parts: Vec<&str> = host.split('.').collect();
+        parts.len() == 4 && parts.iter().all(|p| !p.is_empty() && p.len() <= 3 && p.bytes().all(|b| b.is_ascii_digit()))
+    };
+    port_ok(authority) && (!looks_ipv4 || valid_ipv4(authority))
+}
+
+const KNOWN_SCHEMES: &[&str] = &[
+    "https", "http", "file", "about", "data", "view-source", "feverdream",
+    "mailto", "tel", "sms", "magnet", "webcal", "irc", "ircs", "spotify",
+    "steam", "discord", "slack",
+];
+
+/// Port of `looksLikeUrl`.
+pub fn looks_like_url(input: &str) -> bool {
+    let value = input.trim();
+    if value.is_empty() { return false; }
+    if has_scheme(value) {
+        let rest = &value[value.find(':').unwrap() + 1..];
+        let first_segment = rest.split(['/', '?', '#']).next().unwrap_or(rest);
+        let numeric_rest = is_decimal_digits(first_segment);
+        let scheme = value[..value.find(':').unwrap()].to_ascii_lowercase();
+        if !numeric_rest && !KNOWN_SCHEMES.contains(&scheme.as_str()) { return false; }
+        if value.to_ascii_lowercase().starts_with("http://") || value.to_ascii_lowercase().starts_with("https://") {
+            if !valid_authority(value) { return false; }
+        }
+        return !value.chars().any(char::is_whitespace);
+    }
+    if value.chars().any(char::is_whitespace) { return false; }
+    // IPv4-like: four dotted decimal groups (then octet/port checks).
+    let host_part = value.split(['/', '?', '#']).next().unwrap_or(value);
+    let host_only = host_part.split(':').next().unwrap_or(host_part);
+    let groups: Vec<&str> = host_only.split('.').collect();
+    if groups.len() == 4 && groups.iter().all(|g| !g.is_empty() && g.len() <= 3 && g.bytes().all(|b| b.is_ascii_digit())) {
+        return valid_ipv4(value) && valid_port(value);
+    }
+    if host_only.eq_ignore_ascii_case("localhost") { return valid_port(value); }
+    // host-like / single-word domain: at least one dot + TLD of >= 2 letters.
+    if let Some(dot) = host_only.rfind('.') {
+        let tld = &host_only[dot + 1..];
+        if tld.len() >= 2 && tld.bytes().all(|b| b.is_ascii_alphabetic()) && !is_bare_tld(value) {
+            return valid_port(value);
+        }
+    }
+    false
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn scheme_detection_skips_host_port() {
+        assert!(has_scheme("https://example.com/"));
+        assert!(!has_scheme("localhost:3000"));
+        assert!(!has_scheme("example.com:8080/x"));
+        assert!(!has_scheme("example.com"));
+    }
+
+    #[test]
+    fn authority_guards() {
+        assert!(valid_authority("https://example.com/"));
+        assert!(!valid_authority("https://example.com:99999/"));
+        assert!(!valid_authority("https://example.com:abc/"));
+        assert!(!valid_authority("https://256.1.1.1/"));
+        assert!(valid_authority("https://[::1]:8080/"));
+        assert!(!valid_authority("https://[::1/"));
+        assert!(valid_authority("mailto:a@b.c")); // opaque: no authority
+    }
+
+    #[test]
+    fn url_like_inputs() {
+        assert!(looks_like_url("example.com"));
+        assert!(looks_like_url("https://example.com/path?q=1"));
+        assert!(looks_like_url("localhost:3000"));
+        assert!(looks_like_url("127.0.0.1:8080"));
+        assert!(!looks_like_url("hello world"));
+        assert!(!looks_like_url("co.uk"));
+        assert!(!looks_like_url("256.1.1.1"));
+        assert!(!looks_like_url("https://example.com:99999/"));
+        assert!(!looks_like_url("localhost:abc"));
+        assert!(!looks_like_url(""));
+    }
+}
