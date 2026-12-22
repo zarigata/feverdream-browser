@@ -11,7 +11,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import { EventBus } from './events';
 import { Db } from './db';
-import { SettingsServiceImpl } from './settings';
+import { SettingsServiceImpl, readEarlySettings, type EarlySettings } from './settings';
 import { registerInternalScheme, createRendererPaths, installProtocolHandler, ensureProtocolForSession } from './protocol';
 import { WindowManager } from './windows';
 import { BookmarksRepo } from './bookmarks';
@@ -90,44 +90,6 @@ function applyPreReadySwitches(): void {
   }
 }
 
-// Read settings early (before app ready) so DoH + theme can be applied.
-interface EarlySettings {
-  dohEnabled: boolean;
-  dohProvider: string;
-  dohStrict: boolean;
-  localDnsEnabled: boolean;
-  localDnsRules: string;
-  forceDark: boolean;
-  language: string;
-}
-
-function readEarlySettings(): EarlySettings {
-  const d = DEFAULT_SETTINGS;
-  const fallback: EarlySettings = {
-    dohEnabled: d.dohEnabled, dohProvider: d.dohProvider, dohStrict: d.dohStrict,
-    localDnsEnabled: d.localDnsEnabled, localDnsRules: d.localDnsRules, forceDark: false, language: d.language,
-  };
-  try {
-    const userData = process.env.FEVERDREAM_USER_DATA || app.getPath('userData');
-    const file = path.join(userData, 'settings.json');
-    if (fs.existsSync(file)) {
-      const raw = JSON.parse(fs.readFileSync(file, 'utf8')) as Partial<typeof DEFAULT_SETTINGS>;
-      return {
-        dohEnabled: raw.dohEnabled ?? d.dohEnabled,
-        dohProvider: raw.dohProvider ?? d.dohProvider,
-        dohStrict: raw.dohStrict === true,
-        localDnsEnabled: raw.localDnsEnabled === true,
-        localDnsRules: typeof raw.localDnsRules === 'string' ? raw.localDnsRules : '',
-        forceDark: raw.forceDark ?? false,
-        language: raw.language ?? d.language,
-      };
-    }
-  } catch {
-    /* ignore */
-  }
-  return fallback;
-}
-
 // Chromium reads host resolver rules once at startup, so edits apply on relaunch.
 function applyLocalDns(settings: EarlySettings): void {
   if (!settings.localDnsEnabled) return;
@@ -156,7 +118,7 @@ function applyDoh(settings: { dohEnabled: boolean; dohProvider: string; dohStric
 
 // Must be called before app ready.
 applyPreReadySwitches();
-const early = readEarlySettings();
+const early = readEarlySettings(path.join(process.env.FEVERDREAM_USER_DATA || app.getPath('userData'), 'settings.json'));
 applyLocalDns(early);
 app.whenReady().then(() => applyDoh(early)).catch(() => undefined);
 

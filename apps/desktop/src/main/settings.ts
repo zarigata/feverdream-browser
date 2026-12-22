@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import { DEFAULT_SETTINGS } from '../shared/defaults';
 import type { Settings } from '../shared/types';
 import { StateFile } from './state';
@@ -135,6 +136,41 @@ function normalizeSettings(s: Partial<Settings>): Settings {
     spellcheck: bool(s.spellcheck, d.spellcheck),
     language: str(s.language, d.language).trim() || d.language,
     forceDark: bool(s.forceDark, d.forceDark),
+  };
+}
+
+/** The subset of settings Chromium needs before app ready (DoH, resolver rules, theme). */
+export interface EarlySettings {
+  dohEnabled: boolean;
+  dohProvider: string;
+  dohStrict: boolean;
+  localDnsEnabled: boolean;
+  localDnsRules: string;
+  forceDark: boolean;
+  language: string;
+}
+
+/**
+ * Reads settings.json synchronously before app ready, through the same
+ * normalization as the settings service so a tampered or corrupt file can't
+ * apply DNS settings at boot that the UI would reject.
+ */
+export function readEarlySettings(file: string): EarlySettings {
+  let raw: unknown = {};
+  try {
+    if (fs.existsSync(file)) raw = JSON.parse(fs.readFileSync(file, 'utf8'));
+  } catch {
+    raw = {};
+  }
+  const s = normalizeSettings(raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Partial<Settings>) : {});
+  return {
+    dohEnabled: s.dohEnabled,
+    dohProvider: s.dohProvider,
+    dohStrict: s.dohStrict,
+    localDnsEnabled: s.localDnsEnabled,
+    localDnsRules: s.localDnsRules,
+    forceDark: s.forceDark,
+    language: s.language,
   };
 }
 
