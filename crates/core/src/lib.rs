@@ -6,6 +6,7 @@
 //! reference implementation for the security boundary.
 
 pub mod doh;
+pub mod permissions;
 pub mod download;
 pub mod filters;
 pub mod scoring;
