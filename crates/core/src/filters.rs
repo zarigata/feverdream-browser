@@ -85,6 +85,24 @@ mod tests {
     }
 
     #[test]
+    fn list_id_unicode_and_case() {
+        assert_eq!(sanitize_list_id(""), "");
+        assert_eq!(sanitize_list_id("EasyList"), "EasyList"); // uppercase kept
+        assert_eq!(sanitize_list_id("café-list"), "caf_-list"); // non-ASCII -> _
+        assert_eq!(sanitize_list_id(".."), ".."); // dots kept verbatim
+        assert_eq!(sanitize_list_id("a b/c:d"), "a_b_c_d");
+    }
+
+    #[test]
+    fn count_rules_trimmed_comment_and_metadata() {
+        assert_eq!(count_rules("  ! indented comment\n"), 0);
+        assert_eq!(count_rules("  [Adblock Plus]\n"), 0);
+        assert_eq!(count_rules("@@||allowed^\n"), 1); // exception rule counts
+        assert_eq!(count_rules("!comment-with-no-space\n||a^\n"), 1);
+        assert_eq!(count_rules("\n\n\n"), 0);
+    }
+
+    #[test]
     fn doh_registry_reachable() {
         assert!(_doh_registry_reachable());
     }
