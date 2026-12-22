@@ -112,6 +112,31 @@ mod tests {
     }
 
     #[test]
+    fn fuzzy_10k_workload_seed312() {
+        // Representative omnibox workload: 10k fuzzy_score calls over
+        // seed-312 generated query/text pairs; must stay well under 2s
+        // (linear scan, no quadratic blowup on misses).
+        let mut state: u64 = 312;
+        let mut next = move || {
+            state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            ((state >> 33) as u32 % 26) as u8
+        };
+        let words = ["github", "fever", "browser", "history", "bookmark", "settings", "download", "sync", "vault", "shield", "filter", "password"];
+        let start = std::time::Instant::now();
+        let mut hits = 0usize;
+        for i in 0..10_000 {
+            let w = words[i % words.len()];
+            let mut q = String::new();
+            for _ in 0..(next() % 4) as usize { q.push((b'a' + next()) as char); }
+            if q.is_empty() { q.push_str(&w[..1]); }
+            if fuzzy_score(&q, w) > 0.0 { hits += 1; }
+        }
+        let elapsed = start.elapsed();
+        assert!(hits > 0);
+        assert!(elapsed.as_millis() < 2000, "10k fuzzy_score took {elapsed:?}");
+    }
+
+    #[test]
     fn fuzzy_tier_ordering_seed287() {
         // Tier order must be total: exact (1000) > prefix (800) > middle
         // substring (600) > subsequence (200) > miss (0), for any case form.
