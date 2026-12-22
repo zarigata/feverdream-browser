@@ -32,6 +32,8 @@ export interface BrowserWindowRecord {
   /** Strip height reported by the chrome renderer (0 until first report). */
   chromeHeight: number;
   chromeOverlay: number | 'full';
+  /** Last window height pushed to the chrome renderer (caps popover heights). */
+  sentWindowHeight: number;
   chromeReady: boolean;
   sidebarAppId: string | null;
   boundsTimer: NodeJS.Timeout | null;
@@ -180,6 +182,7 @@ export class WindowManager implements WindowManagerContract {
       railPanelWidth: 0,
       chromeHeight: 0,
       chromeOverlay: 0,
+      sentWindowHeight: 0,
       chromeReady: false,
       sidebarAppId: null,
       boundsTimer: null,
@@ -200,6 +203,8 @@ export class WindowManager implements WindowManagerContract {
     await this.tabManager.create(id, { url: initialUrl, active: true, private: isPrivate });
 
     // Load chrome/rail after the first tab exists so they can query state.
+    // A reload loses the pushed window height, so resend after every load.
+    chromeView.webContents.on('did-finish-load', () => void (rec.sentWindowHeight = 0));
     chromeView.webContents.once('did-finish-load', () => {
       rec.chromeReady = true;
       this.applyLayout(id);
@@ -453,6 +458,10 @@ export class WindowManager implements WindowManagerContract {
       chromeHeight: rec.chromeHeight || undefined,
       chromeOverlay: rec.chromeOverlay,
     });
+    if (rec.chromeReady && rec.sentWindowHeight !== height) {
+      rec.sentWindowHeight = height;
+      rec.chromeView.webContents.send(IPC.chromeWindowHeight, height);
+    }
 
     try {
       rec.chromeView.setBounds(rects.chrome);

@@ -621,6 +621,16 @@ html.fd-chrome-doc,
 html.fd-chrome-doc body {
   background: transparent;
 }
+/* Short windows: the chrome view can't grow past the window, so floating
+   panels cap themselves to the space below the strip and scroll instead. */
+.fd-chrome-doc .popover {
+  max-height: calc(var(--fd-win-h, 100000px) - var(--fd-chrome-h, 0px) - 16px);
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+.fd-chrome-doc .suggestions {
+  max-height: min(392px, calc(var(--fd-win-h, 100000px) - var(--fd-chrome-h, 0px) - 16px));
+}
 .chrome-root {
   display: flex;
   flex-direction: column;

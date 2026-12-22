@@ -325,6 +325,7 @@ const api = {
   },
   chrome: {
     setMetrics: (height: number, overlay: number | 'full') => invoke<void>(IPC.chromeMetrics, height, overlay),
+    onWindowHeight: (cb: (height: number) => void) => on<[number]>(IPC.chromeWindowHeight, cb),
   },
   rail: {
     setPanelWidth: (width: number) => invoke<void>(IPC.railPanelSet, width),

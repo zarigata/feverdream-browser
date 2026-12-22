@@ -44,8 +44,13 @@ export function useChromeMetrics(rootRef: RefObject<HTMLElement | null>): void {
     const mutations = new MutationObserver(schedule);
     mutations.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'style'] });
     window.addEventListener('resize', schedule);
+    const offHeight = window.feverdream?.chrome?.onWindowHeight((h) => {
+      document.documentElement.style.setProperty('--fd-win-h', `${Math.max(0, Math.round(h))}px`);
+      schedule();
+    });
     schedule();
     return () => {
+      offHeight?.();
       resize.disconnect();
       mutations.disconnect();
       window.removeEventListener('resize', schedule);

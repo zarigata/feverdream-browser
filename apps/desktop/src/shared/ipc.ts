@@ -261,6 +261,7 @@ export const IPC = {
   // rail drawer: rail renderer tells main how wide its open flyout drawer is
   railPanelSet: 'rail:panel-set',
   chromeMetrics: 'chrome:metrics',
+  chromeWindowHeight: 'chrome:window-height',
   // ui commands pushed from main (menu accelerators, shortcuts)
   uiCommand: 'ui:command',
   // content bridge (preload/content.ts -> main)
@@ -587,6 +588,8 @@ export interface FeverDreamAPI {
   chrome: {
     /** Reports the strip height and how far popovers extend below it. */
     setMetrics(height: number, overlay: number | 'full'): Promise<void>;
+    /** Window content height, pushed on change; popovers cap their height with it. */
+    onWindowHeight(cb: (height: number) => void): Unsubscribe;
   };
   rail: {
     setPanelWidth(width: number): Promise<void>;

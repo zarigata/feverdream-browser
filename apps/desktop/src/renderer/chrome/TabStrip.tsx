@@ -164,7 +164,7 @@ function TabMenu({ tab, at, tabs, groups, windowId, isPrivate, onClose }: { tab:
   return (
     <>
       <div className="tab-menu-backdrop" onClick={onClose} />
-      <div className="tab-menu" style={{ left: Math.max(8, Math.min(at.x, window.innerWidth - 288)), top: at.y }}>
+      <div className="tab-menu" style={{ left: Math.max(8, Math.min(at.x, window.innerWidth - 288)), top: at.y, maxHeight: `min(480px, calc(var(--fd-win-h, 100000px) - ${at.y + 8}px))` }}>
         {item(tab.isPinned ? 'Unpin tab' : 'Pin tab', () => void fd.tabs.setPinned(tab.id, !tab.isPinned), <Pin size={16} strokeWidth={1.5} />)}
         {item(tab.isMuted ? 'Unmute tab' : 'Mute tab', () => void fd.tabs.setMuted(tab.id, !tab.isMuted), tab.isMuted ? <Volume2 size={16} strokeWidth={1.5} /> : <VolumeX size={16} strokeWidth={1.5} />)}
         {!tab.isSleeping && item('Put tab to sleep', () => void fd.tabs.sleep(tab.id), <Moon size={16} strokeWidth={1.5} />)}
