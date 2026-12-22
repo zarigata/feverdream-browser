@@ -70,4 +70,39 @@ describe('BookmarksRepo upsert vs fresh-add sequence convergence', () => {
     // A keeps its original insertion order.
     expect(repoA.list().map((x) => x.id)).toEqual([aA.id, bA.id, cA.id]);
   });
+
+  it('legacy raw row inserted directly is found after a Db restart', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fd-bmlegacy-'));
+    dirs.push(dir);
+    const dbPath = path.join(dir, 'test.db');
+    const db = new Db(dbPath);
+    dbs.push(db);
+    // Simulate a pre-canonical-keys row: raw mixed-case URL with default port.
+    db.run(
+      `INSERT INTO bookmarks (id, url, title, favicon, folder, sort_order, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      'legacy-1', 'HTTPS://Legacy.EXAMPLE:443/', 'Legacy', null, '', 0, 1000, 1000,
+    );
+    db.close();
+    const db2 = new Db(dbPath);
+    dbs.push(db2);
+    const repo = new BookmarksRepo({ db: db2 } as unknown as AppContext);
+    const found = repo.findByUrl('https://legacy.example/');
+    expect(found?.id).toBe('legacy-1');
+    expect(found?.title).toBe('Legacy');
+    // A new add of the same canonical URL upserts the legacy row instead of duplicating.
+    const added = repo.add({ url: 'https://LEGACY.example', title: 'Legacy-upserted' });
+    expect(added.id).toBe('legacy-1');
+    expect(repo.list()).toHaveLength(1);
+    expect(repo.list()[0]!.title).toBe('Legacy-upserted');
+  });
+
+  it('update() order clamps -1 to 0 and floors 1.9 to 1', () => {
+    const repo = openRepo();
+    const a = repo.add({ url: 'https://a.example/', title: 'A' });
+    const b = repo.add({ url: 'https://b.example/', title: 'B' });
+    expect(repo.update(b.id, { order: -1 })?.order).toBe(0);
+    expect(repo.update(a.id, { order: 1.9 })?.order).toBe(1);
+    expect(repo.list().map((x) => x.id)).toEqual([b.id, a.id]);
+  });
 });
