@@ -125,6 +125,113 @@ mod tests {
     use super::*;
 
     #[test]
+    fn shields_parity_with_ts_oracle() {
+        // Golden tables from apps/desktop/src/main/shields.ts over boundary
+        // inputs: resource-type aliases/case, origin ports/schemes, same-site
+        // domains, and ad path-segment / word-boundary categorization.
+        let types: &[(Option<&str>, &str)] = &[
+            (Some("script"), "script"),
+            (Some("mainFrame"), "mainFrame"),
+            (Some("document"), "mainFrame"),
+            (Some("MAINFRAME"), "mainFrame"),
+            (Some("main_frame"), "mainFrame"),
+            (Some("fetch"), "xhr"),
+            (Some("iframe"), "subFrame"),
+            (Some("sub_frame"), "subFrame"),
+            (Some("XMLHttpRequest"), "xhr"),
+            (Some("WebSocket"), "webSocket"),
+            (Some("websocket"), "webSocket"),
+            (Some("csp_report"), "cspReport"),
+            (Some("cspReport"), "cspReport"),
+            (Some("eventsSource"), "other"),
+            (Some("manifest"), "other"),
+            (Some("prefetch"), "other"),
+            (Some("preflight"), "other"),
+            (Some("bogus"), "other"),
+            (Some(""), "other"),
+            (None, "other"),
+            (Some("image"), "image"),
+            (Some("ping"), "ping"),
+            (Some("media"), "media"),
+            (Some("stylesheet"), "stylesheet"),
+            (Some("font"), "font"),
+            (Some("object"), "object"),
+            (Some("other"), "other"),
+        ];
+        for (input, expected) in types {
+            assert_eq!(map_resource_type(*input), *expected, "map_resource_type {input:?}");
+        }
+        let origins: &[(Option<&str>, &str)] = &[
+            (Some("example.com"), "https://example.com"),
+            (Some("http://example.com:8080/path"), "http://example.com:8080"),
+            (Some("https://example.com:443/"), "https://example.com"),
+            (Some("https://example.com:80/"), "https://example.com:80"),
+            (Some("http://example.com:80/"), "http://example.com"),
+            (Some("ftp://example.com/"), ""),
+            (Some(""), ""),
+            (Some("garbage url"), ""),
+            (Some("EXAMPLE.COM"), "https://example.com"),
+            (Some("example.com:8080"), "https://example.com:8080"),
+            (Some("feverdream://settings"), ""),
+            (Some("https://user:pass@example.com/"), "https://example.com"),
+            (Some("example.com/path"), "https://example.com"),
+            (Some("  example.com  "), ""),
+            (Some("https://[::1]:8080/"), "https://[::1]:8080"),
+        ];
+        for (input, expected) in origins {
+            assert_eq!(normalize_origin(*input), *expected, "normalize_origin {input:?}");
+        }
+        let sites: &[((&str, &str), bool)] = &[
+            (("example.com", "example.com"), true),
+            (("sub.example.com", "other.example.com"), true),
+            (("example.com", "other.com"), false),
+            (("", "example.com"), false),
+            (("example.com", ""), false),
+            (("a.example.co.uk", "b.example.co.uk"), true),
+            (("example.co.uk", "other.co.uk"), false),
+            (("localhost", "localhost"), true),
+            (("127.0.0.1", "127.0.0.2"), false),
+            (("sub.example.com", "example.com"), true),
+        ];
+        for ((a, b), expected) in sites {
+            assert_eq!(is_same_site(a, b), *expected, "is_same_site {a:?} {b:?}");
+        }
+        let cats: &[(Option<&str>, Option<&str>, &str, &str, ShieldCategory)] = &[
+            (Some("advertising"), Some("Ads"), "", "script", ShieldCategory::Ads),
+            (Some("telemetry"), Some("Tracking"), "", "script", ShieldCategory::Trackers),
+            (None, None, "||example.com/ad", "image", ShieldCategory::Ads),
+            (None, None, "||example.com/ad/", "image", ShieldCategory::Ads),
+            (None, None, "||example.com/ad1", "image", ShieldCategory::Ads),
+            (None, None, "||example.com/adb1", "image", ShieldCategory::Ads),
+            (None, None, "||example.com/adv-x", "image", ShieldCategory::Ads),
+            (None, None, "||example.com/adv", "image", ShieldCategory::Trackers),
+            (None, None, "||example.com/ads", "image", ShieldCategory::Ads),
+            (None, None, "||example.com/adx", "image", ShieldCategory::Trackers),
+            (None, None, "||example.com/read/", "image", ShieldCategory::Trackers),
+            (None, None, "||example.com/ad", "image", ShieldCategory::Ads),
+            (None, None, "||ads.example^", "script", ShieldCategory::Ads),
+            (None, None, "||doubleclick.net^", "image", ShieldCategory::Ads),
+            (None, None, "||example.com^", "script", ShieldCategory::Scripts),
+            (None, None, "||example.com^", "image", ShieldCategory::Trackers),
+            (None, None, "||example.com/ad_s", "image", ShieldCategory::Ads),
+            (None, None, "||example.com/ad-b", "image", ShieldCategory::Ads),
+            (None, None, "||example.com/adsb", "image", ShieldCategory::Trackers),
+            (None, None, "||example.com/adc", "image", ShieldCategory::Trackers),
+            (None, None, "||example.com/xad/", "image", ShieldCategory::Trackers),
+            (None, None, "||example.com/ads/", "image", ShieldCategory::Ads),
+            (Some("other"), None, "", "image", ShieldCategory::Trackers),
+            (None, Some("Ads"), "", "image", ShieldCategory::Ads),
+            (None, None, "||banner.example^", "image", ShieldCategory::Ads),
+            (None, None, "||example.com/promo", "image", ShieldCategory::Ads),
+            (None, None, "||example.com/AD", "image", ShieldCategory::Ads),
+            (None, None, "||example.com/AdS", "image", ShieldCategory::Ads),
+        ];
+        for (key, name, line, rtype, expected) in cats {
+            assert_eq!(categorize(*key, *name, line, rtype), *expected, "categorize {line:?} {rtype}");
+        }
+    }
+
+    #[test]
     fn resource_types_pass_through_and_normalize() {
         assert_eq!(map_resource_type(Some("script")), "script");
         assert_eq!(map_resource_type(Some("mainFrame")), "mainFrame");
