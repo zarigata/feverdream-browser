@@ -7,6 +7,7 @@
 
 pub mod address;
 pub mod crypto;
+pub mod data_keys;
 pub mod doh;
 pub mod mods;
 pub mod permissions;
