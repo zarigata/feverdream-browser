@@ -73,13 +73,15 @@ vi.mock('../src/main/tab', async () => {
   return { INTERNAL_TITLES: {}, Tab };
 });
 const { TabManager } = await import('../src/main/tabs');
-const { useBrowserState } = await import('../src/renderer/chrome/useBrowserState');
+// Non-literal specifier keeps renderer files (which use the @shared alias) out of the main tsconfig program.
+const rendererHook = '../src/renderer/chrome/useBrowserState';
+const { useBrowserState } = (await import(/* @vite-ignore */ rendererHook)) as { useBrowserState: () => { tabs: { id: string; isPinned: boolean; isActive: boolean }[] } };
 
 let main: { tm: InstanceType<typeof TabManager> & Record<string, unknown> } | null = null;
 
 function mountRenderer(wid: string) {
   windowParam = wid;
-  let out: ReturnType<typeof useBrowserState> | null = null;
+  let out: { tabs: { id: string; isPinned: boolean; isActive: boolean }[] } | null = null;
   const inst: Inst = { slots: [], effects: [], cursor: 0, ecursor: 0, pending: [], render: () => {
     const saved = cur; const savedW = windowParam;
     cur = inst; windowParam = wid; inst.cursor = 0; inst.ecursor = 0;
