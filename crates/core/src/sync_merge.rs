@@ -521,6 +521,45 @@ mod tests {
         assert!(ab.iter().any(|r| r.record_id == "r1-conflict-dev-b-1"));
     }
 
+    #[test]
+    fn seeded_multi_record_bundles_with_duplicates_commute() {
+        // LCG seed 157: multi-record bundles where device A ships two
+        // revisions of the same password (the v0.2.178 fold-order hazard)
+        // and device B ships a concurrent edit. Invariants under both
+        // argument orders and on re-merge: commutativity, idempotency,
+        // exactly one winner per key plus exactly one conflict copy.
+        let mut state: u64 = 157;
+        let mut next = || { state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407); ((state >> 33) as u32 % 1000) as i64 };
+        for _ in 0..25 {
+            let a1 = 400 + next();
+            let a2 = a1 + 10 + next(); // later revision from A dominates a1
+            let b_ts = 400 + next();
+            let a = vec![
+                rec("passwords", "r1", a1, false, &[("A", 1)]),
+                rec("bookmarks", "k1", a1, false, &[("A", 1)]),
+                rec("passwords", "r1", a2, false, &[("A", 2)]),
+            ];
+            let b = vec![
+                rec("passwords", "r1", b_ts, false, &[("B", 1)]),
+                rec("bookmarks", "k1", b_ts, false, &[("B", 1)]),
+            ];
+            let ab = merge_bundles(&a, &b);
+            let ba = merge_bundles(&b, &a);
+            assert_eq!(ab, ba, "argument order must not matter");
+            assert_eq!(merge_bundles(&ab, &ab), ab, "self-merge is a no-op");
+            assert_eq!(merge_bundles(&ab, &a), ab, "re-merging A is a no-op");
+            assert_eq!(merge_bundles(&ab, &b), ab, "re-merging B is a no-op");
+            // r1: one winner plus one conflict copy per non-winning record
+            // from a different device than the winner (2 if A wins, 3 if B
+            // wins and both A revisions are preserved); k1: one winner only.
+            let r1: Vec<_> = ab.iter().filter(|r| r.record_id.starts_with("r1")).collect();
+            assert!((2..=3).contains(&r1.len()), "r1 winner + conflict copies: {}", r1.len());
+            assert_eq!(r1.iter().filter(|r| !r.record_id.contains("-conflict-")).count(), 1);
+            assert_eq!(ab.iter().filter(|r| r.record_id == "k1").count(), 1);
+        }
+    }
+
+    #[test]
     fn seeded_concurrent_merges_are_commutative_and_idempotent() {
         // Deterministic LCG (seed 42) generating concurrent edits on two devices.
         let mut state: u64 = 42;
