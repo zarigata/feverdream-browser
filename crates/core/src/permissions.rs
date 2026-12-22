@@ -69,6 +69,25 @@ mod tests {
     }
 
     #[test]
+    fn label_askable_oracle_cross_check_303() {
+        // Independent oracle: label map exhaustively, askable subset.
+        let known: &[&str] = &[
+            "media", "camera", "microphone", "geolocation", "notifications",
+            "midi", "midiSysex", "pointerLock", "fullscreen", "openExternal",
+            "clipboardSanitizedWrite", "idleDetection", "windowManagement",
+        ];
+        for name in known { assert!(permission_label(name).is_some(), "{name} unlabelled"); }
+        // Exactly the two known-but-never-askable entries.
+        let non_askable: Vec<&str> = known.iter().copied().filter(|n| !is_askable(n)).collect();
+        assert_eq!(non_askable, ["fullscreen", "openExternal"]);
+        // Every askable name has a label; unknown names have neither.
+        for name in ["Media", "CAMERA", " camera", "camera ", "medi", "midiSysex2", "", "geolocations"] {
+            assert_eq!(permission_label(name), None, "case/typo {name:?}");
+            assert!(!is_askable(name), "case/typo {name:?}");
+        }
+    }
+
+    #[test]
     fn partitions_are_identifiers_not_paths() {
         assert_eq!(safe_partition("persist:main"), Some("persist:main"));
         assert_eq!(safe_partition(""), None);
