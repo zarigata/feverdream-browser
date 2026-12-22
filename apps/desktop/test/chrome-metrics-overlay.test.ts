@@ -4,7 +4,6 @@ type Rect = { width: number; height: number; bottom: number };
 let measureOverlay: (doc: Document) => number | 'full';
 
 beforeAll(async () => {
-  (globalThis as { window?: unknown }).window ??= {};
   ({ measureOverlay } = await import('../src/renderer/chrome/chromeMetrics'));
 });
 

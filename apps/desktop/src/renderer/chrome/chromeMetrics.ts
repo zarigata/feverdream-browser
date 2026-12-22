@@ -4,7 +4,6 @@
 // popover extends below the strip, so nothing is ever clipped or hidden
 // behind the page.
 import { useEffect, type RefObject } from 'react';
-import { fd } from '../lib/fd';
 
 /** Elements that cover the whole window (modal backdrops). */
 const FULL = '.modal-backdrop, .cmd-backdrop, .tab-menu-backdrop';
@@ -35,7 +34,7 @@ export function useChromeMetrics(rootRef: RefObject<HTMLElement | null>): void {
       const key = `${height}|${overlay}`;
       if (key === last) return;
       last = key;
-      void fd.chrome?.setMetrics(height, overlay);
+      void window.feverdream?.chrome?.setMetrics(height, overlay);
     };
     const schedule = () => {
       if (!frame) frame = requestAnimationFrame(report);

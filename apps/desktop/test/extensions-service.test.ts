@@ -152,3 +152,47 @@ describe('ExtensionsService', () => {
     expect(await svc.installFromFolder(path.join(dir, 'missing'))).toMatchObject({ ok: false });
   });
 });
+
+describe('ExtensionsService crash recovery mid-swap', () => {
+  const v = (ver: string) => pkg({ manifest_version: 3, name: 'Alpha', version: ver });
+  const extDir = () => path.join(dir, 'extensions');
+
+  it('crash after live->backup rename (live missing) restores the backup on boot', async () => {
+    const svc = mk();
+    await svc.init();
+    await svc.installFromFile(writePkg('a.zip', v('1.0')));
+    fs.renameSync(path.join(extDir(), 'local-alpha'), path.join(extDir(), 'local-alpha.old-123'));
+    fs.mkdirSync(path.join(extDir(), '.staging-local-alpha-1-2'));
+    const again = mk();
+    await again.init();
+    expect(again.list().map((e) => [e.id, e.version, e.running])).toEqual([['local-alpha', '1.0', true]]);
+    expect(fs.readdirSync(extDir()).filter((n) => n.includes('.old-') || n.startsWith('.staging-'))).toEqual([]);
+  });
+
+  it('crash after staging->live swap (backup left behind) keeps the new version', async () => {
+    const svc = mk();
+    await svc.init();
+    await svc.installFromFile(writePkg('a.zip', v('1.0')));
+    fs.cpSync(path.join(extDir(), 'local-alpha'), path.join(extDir(), 'local-alpha.old-5'), { recursive: true });
+    await svc.installFromFile(writePkg('b.zip', v('2.0')));
+    const again = mk();
+    await again.init();
+    expect(again.list().map((e) => e.version)).toEqual(['2.0']);
+    expect(fs.existsSync(path.join(extDir(), 'local-alpha.old-5'))).toBe(false);
+  });
+
+  it('two orphan backups: newest restored, older reaped', async () => {
+    const svc = mk();
+    await svc.init();
+    await svc.installFromFile(writePkg('a.zip', v('1.0')));
+    const live = path.join(extDir(), 'local-alpha');
+    fs.cpSync(live, path.join(extDir(), 'local-alpha.old-9'), { recursive: true });
+    const mf = path.join(extDir(), 'local-alpha.old-9', 'manifest.json');
+    fs.writeFileSync(mf, JSON.stringify({ manifest_version: 3, name: 'Alpha', version: '0.9' }));
+    fs.renameSync(live, path.join(extDir(), 'local-alpha.old-10'));
+    const again = mk();
+    await again.init();
+    expect(again.list().map((e) => e.version)).toEqual(['1.0']);
+    expect(fs.readdirSync(extDir()).filter((n) => n.includes('.old-'))).toEqual([]);
+  });
+});

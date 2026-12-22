@@ -296,8 +296,14 @@ export class ExtensionsService {
   }
 
   private reapStaging(): void {
-    for (const name of fs.readdirSync(this.dir)) {
-      if (name.startsWith('.staging-') || /\.old-\d+$/.test(name)) fs.rmSync(path.join(this.dir, name), { recursive: true, force: true });
+    // Newest backup first: a crash between "live -> backup" and "staging -> live"
+    // leaves only the backup, which must be restored rather than reaped.
+    const names = fs.readdirSync(this.dir).sort((a, b) => Number(b.match(/\.old-(\d+)$/)?.[1] ?? 0) - Number(a.match(/\.old-(\d+)$/)?.[1] ?? 0));
+    for (const name of names) {
+      const full = path.join(this.dir, name);
+      const backupOf = name.match(/^(.+)\.old-\d+$/)?.[1];
+      if (backupOf && isValidExtensionDirId(backupOf) && !fs.existsSync(path.join(this.dir, backupOf))) fs.renameSync(full, path.join(this.dir, backupOf));
+      else if (name.startsWith('.staging-') || backupOf) fs.rmSync(full, { recursive: true, force: true });
     }
   }
 
