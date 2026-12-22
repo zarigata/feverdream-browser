@@ -55,7 +55,10 @@ export class ShortcutsRepo implements ShortcutsRepoContract {
     const rows = this.db.all<ShortcutRow>(
       'SELECT id, title, url, icon, sort_order FROM newtab_shortcuts ORDER BY sort_order ASC',
     );
-    return rows.map((r) => ({ id: r.id, title: r.title, url: r.url, icon: r.icon ?? null }));
+    // Damaged rows would render as tiles and a click would send them to the search engine.
+    return rows
+      .filter((r) => typeof r.url === 'string' && /^https?:\/\/\S/i.test(r.url.trim()))
+      .map((r) => ({ id: r.id, title: r.title, url: r.url, icon: r.icon ?? null }));
   }
 
   add(input: { title: string; url: string; icon?: string | null }): NewTabShortcut {
