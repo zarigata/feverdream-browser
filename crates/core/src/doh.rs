@@ -16,7 +16,7 @@ pub const DOH_PROVIDERS: &[DohProvider] = &[
     DohProvider { id: "google", label: "Google Public DNS", url: "https://dns.google/dns-query" },
 ];
 
-fn is_private_host(host: &str) -> bool {
+pub fn is_private_host(host: &str) -> bool {
     let host = host.trim_start_matches('[').trim_end_matches(']');
     if host == "localhost" || host.ends_with(".localhost") || host.ends_with(".local") {
         return true;

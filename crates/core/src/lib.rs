@@ -7,6 +7,7 @@
 
 pub mod doh;
 pub mod download;
+pub mod filters;
 pub mod scoring;
 
 pub const EXTERNAL_PROTOCOLS: &[&str] = &[
