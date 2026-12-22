@@ -1,0 +1,117 @@
+//! DNS-over-HTTPS provider resolution, ported from
+//! `apps/desktop/src/shared/doh.ts`. Pure, no I/O. The private-host guard
+//! is the security boundary: a synced payload must not reroute DNS through
+//! loopback/private/metadata resolvers.
+
+#[derive(Debug, PartialEq, Eq)]
+pub struct DohProvider {
+    pub id: &'static str,
+    pub label: &'static str,
+    pub url: &'static str,
+}
+
+pub const DOH_PROVIDERS: &[DohProvider] = &[
+    DohProvider { id: "cloudflare", label: "Cloudflare (1.1.1.1)", url: "https://cloudflare-dns.com/dns-query" },
+    DohProvider { id: "quad9", label: "Quad9", url: "https://dns.quad9.net/dns-query" },
+    DohProvider { id: "google", label: "Google Public DNS", url: "https://dns.google/dns-query" },
+];
+
+fn is_private_host(host: &str) -> bool {
+    let host = host.trim_start_matches('[').trim_end_matches(']');
+    if host == "localhost" || host.ends_with(".localhost") || host.ends_with(".local") {
+        return true;
+    }
+    if host == "::1" || host.starts_with("::ffff:") || host.starts_with("fe80") || host.starts_with("fc00") || host.starts_with("fd00") || host.starts_with("ff") {
+        return true;
+    }
+    // IPv6 literals contain ':'; any remaining ':' means an IP literal.
+    if host.contains(':') { return true; }
+    let private_prefixes = [
+        "127.", "10.", "172.16.", "172.17.", "172.18.", "172.19.", "172.20.",
+        "172.21.", "172.22.", "172.23.", "172.24.", "172.25.", "172.26.",
+        "172.27.", "172.28.", "172.29.", "172.30.", "172.31.", "192.168.",
+        "169.254.", "0.", "100.64.", "100.65.", "100.66.", "100.67.", "100.68.",
+        "100.69.", "100.70.", "100.71.", "100.72.", "100.73.", "100.74.",
+        "100.75.", "100.76.", "100.77.", "100.78.", "100.79.", "100.80.",
+        "100.81.", "100.82.", "100.83.", "100.84.", "100.85.", "100.86.",
+        "100.87.", "100.88.", "100.89.", "100.90.", "100.91.", "100.92.",
+        "100.93.", "100.94.", "100.95.", "100.96.", "100.97.", "100.98.",
+        "100.99.", "100.100.", "100.101.", "100.102.", "100.103.",
+        "100.104.", "100.105.", "100.106.", "100.107.", "100.108.",
+        "100.109.", "100.110.", "100.111.", "100.112.", "100.113.",
+        "100.114.", "100.115.", "100.116.", "100.117.", "100.118.",
+        "100.119.", "100.120.", "100.121.", "100.122.", "100.123.",
+        "100.124.", "100.125.", "100.126.", "100.127.",
+    ];
+    private_prefixes.iter().any(|p| host.starts_with(p))
+}
+
+/// Port of `resolveDohUrl`. Non-strings, blanks, unknown ids and non-public
+/// https endpoints return `None`.
+pub fn resolve_doh_url(provider: &str) -> Option<String> {
+    let value = provider.trim();
+    if value.is_empty() { return None; }
+    if let Some(p) = DOH_PROVIDERS.iter().find(|p| p.id.eq_ignore_ascii_case(value)) {
+        return Some(p.url.to_string());
+    }
+    if value.to_ascii_lowercase().starts_with("https://") {
+        if let Ok(u) = url::Url::parse(value) {
+            let host = u.host_str().unwrap_or_default().to_ascii_lowercase();
+            if !is_private_host(&host) { return Some(value.to_string()); }
+        }
+    }
+    None
+}
+
+/// Port of `dohProviderId`: canonical id for a stored DoH URL.
+pub fn doh_provider_id(provider: &str) -> Option<&'static str> {
+    let url = resolve_doh_url(provider)?;
+    DOH_PROVIDERS.iter().find(|p| p.url == url).map(|p| p.id)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn known_ids_case_insensitive() {
+        assert_eq!(resolve_doh_url("Cloudflare"), Some("https://cloudflare-dns.com/dns-query".into()));
+        assert_eq!(resolve_doh_url(" quad9 "), Some("https://dns.quad9.net/dns-query".into()));
+        assert_eq!(doh_provider_id("https://dns.google/dns-query"), Some("google"));
+        assert_eq!(doh_provider_id("custom"), None);
+    }
+
+    #[test]
+    fn custom_public_https_allowed() {
+        assert_eq!(resolve_doh_url("https://doh.example.org/dns-query"), Some("https://doh.example.org/dns-query".into()));
+    }
+
+    #[test]
+    fn private_and_metadata_hosts_blocked() {
+        for bad in [
+            "https://localhost/dns-query", "https://foo.localhost/", "https://printer.local/",
+            "https://127.0.0.1/", "https://127.5.6.7/", "https://10.0.0.1/", "https://172.16.0.1/",
+            "https://172.31.255.255/", "https://192.168.1.1/", "https://169.254.169.254/",
+            "https://0.0.0.0/", "https://100.64.0.1/", "https://100.127.255.255/",
+            "https://[::1]/", "https://[fe80::1]/", "https://[fd00::1]/",
+        ] {
+            assert_eq!(resolve_doh_url(bad), None, "{bad}");
+        }
+    }
+
+    #[test]
+    fn boundary_public_ranges_allowed() {
+        assert!(resolve_doh_url("https://172.15.0.1/").is_some());
+        assert!(resolve_doh_url("https://172.32.0.1/").is_some());
+        assert!(resolve_doh_url("https://100.63.0.1/").is_some());
+        assert!(resolve_doh_url("https://100.128.0.1/").is_some());
+    }
+
+    #[test]
+    fn non_https_and_blank_rejected() {
+        assert_eq!(resolve_doh_url("http://cloudflare-dns.com/dns-query"), None);
+        assert_eq!(resolve_doh_url(""), None);
+        assert_eq!(resolve_doh_url("   "), None);
+        assert_eq!(resolve_doh_url("unknown-id"), None);
+    }
+}
