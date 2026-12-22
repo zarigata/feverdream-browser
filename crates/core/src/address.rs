@@ -465,6 +465,37 @@ mod tests {
     }
 
     #[test]
+    fn minus_one_zero_plus_one_301() {
+        // Port: -1 (no colon / empty / 0), 0, +1 (1, 65535); overflow.
+        assert!(valid_port("example.com")); // no port = ok
+        assert!(!valid_port("example.com:0"));
+        assert!(valid_port("example.com:1"));
+        assert!(valid_port("example.com:65535"));
+        assert!(!valid_port("example.com:65536"));
+        assert!(!valid_port("example.com:"));
+        assert!(!valid_port("example.com:+1"));
+        assert!(!valid_port("example.com:-1"));
+        // IPv4 octets: 255 (max), 256 (+1), 00/01 (leading zero), 3 groups (-1), 5 groups (+1).
+        assert!(valid_ipv4("255.255.255.255"));
+        assert!(!valid_ipv4("256.0.0.0"));
+        assert!(!valid_ipv4("255.255.255"));
+        assert!(!valid_ipv4("255.255.255.255.1"));
+        assert!(valid_ipv4("0.0.0.0"));
+        assert!(valid_ipv4("01.02.03.04"));
+        assert!(!valid_ipv4("1.2.3.256"));
+        // TLD length: 1 (-1), 2 (min), 3 (+1).
+        assert!(!looks_like_url("a.b"));
+        assert!(looks_like_url("a.bc"));
+        assert!(looks_like_url("a.bcd"));
+        // Empty / whitespace-only input.
+        assert!(!looks_like_url(""));
+        assert!(!looks_like_url("   "));
+        // Scheme boundary: digit-first prefix is not a scheme.
+        assert!(!has_scheme("1http://x"));
+        assert!(has_scheme("http://x"));
+    }
+
+    #[test]
     fn port_and_ipv4_boundaries() {
         assert!(!valid_port("example.com:0")); // port 0 rejected
         assert!(valid_port("example.com:1"));
