@@ -46,6 +46,7 @@ import {
   isDeviceBundleFile,
 } from './drive';
 import { log } from './logger';
+import { acceptsSettingValue } from './settings';
 import { bookmarkKey, isSafeBookmarkUrl } from './bookmarks';
 
 export interface SyncOptions {
@@ -854,9 +855,13 @@ export class SyncServiceImpl implements SyncServiceContract {
           : null;
       if (!payload || typeof payload !== 'object') continue;
       const patch: Partial<Settings> = {};
+      const current = this.ctx.settings.get();
       for (const k of SETTINGS_SYNC_KEYS) {
-        if (k in payload) {
-          (patch as Record<string, unknown>)[k] = (payload as Record<string, unknown>)[k];
+        const value = (payload as Record<string, unknown>)[k];
+        // A value this build would reject (other version, damaged record) must not
+        // reset the local preference to its default.
+        if (k in payload && acceptsSettingValue(current, k as keyof Settings, value)) {
+          (patch as Record<string, unknown>)[k] = value;
         }
       }
       if (Object.keys(patch).length > 0) {

@@ -139,6 +139,12 @@ function normalizeSettings(s: Partial<Settings>): Settings {
   };
 }
 
+/** True when `value` would be stored as-is for `key` (not replaced, clamped or reset). */
+export function acceptsSettingValue(current: Settings, key: keyof Settings, value: unknown): boolean {
+  const next = normalizeSettings({ ...current, [key]: value } as Partial<Settings>);
+  return JSON.stringify(next[key]) === JSON.stringify(value);
+}
+
 /** The subset of settings Chromium needs before app ready (DoH, resolver rules, theme). */
 export interface EarlySettings {
   dohEnabled: boolean;
