@@ -49,6 +49,20 @@ mod tests {
     use super::*;
 
     #[test]
+    fn sanitize_list_id_collision_and_boundaries_294() {
+        assert_eq!(sanitize_list_id("adblock"), "adblock");
+        assert_eq!(sanitize_list_id(""), "");
+        assert_eq!(sanitize_list_id("A/B"), "A_B"); // case preserved, '/' -> '_'
+        assert_eq!(sanitize_list_id("a.b_c-d"), "a.b_c-d"); // allowed set unchanged
+        assert_eq!(sanitize_list_id("héllo"), "h_llo"); // non-ASCII -> '_'
+        assert_eq!(sanitize_list_id("  x  "), "__x__");
+        // Known collision: distinct raw ids map to the same cache path.
+        // Pinned as documented behavior (TS listCachePath same mapping).
+        assert_eq!(sanitize_list_id("a/b"), sanitize_list_id("a_b"));
+        assert_eq!(sanitize_list_id("a:b"), sanitize_list_id("a_b"));
+    }
+
+    #[test]
     fn seeded_line_permutation_count_invariant() {
         // LCG seed 145: 40 filter lines (rules, comments, metadata, blanks,
         // exception rules). Shuffling the line order must not change
