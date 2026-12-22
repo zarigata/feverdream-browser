@@ -3,7 +3,7 @@ import { Plus, X, Pin, Volume2, VolumeX, Moon, Lock } from 'lucide-react';
 import type { TabGroup, TabState } from '@shared/types';
 import { Favicon, pageTitleFromUrl } from './Favicon';
 import { cx, fd, playSound } from '../lib/fd';
-import { GROUP_COLORS } from '../lib/groups';
+import { GROUP_COLORS, nextGroupName } from '../lib/groups';
 
 interface Props {
   tabs: TabState[];
@@ -181,7 +181,7 @@ function TabMenu({ tab, at, tabs, groups, windowId, isPrivate, onClose }: { tab:
               onClick={() => {
                 onClose();
                 const tabIds = tabs.filter((t) => !t.isPinned).map((t) => t.id);
-                void fd.groups.create(windowId, `Group ${groups.length + 1}`, GROUP_COLORS[groups.length % GROUP_COLORS.length], tabIds);
+                void fd.groups.create(windowId, nextGroupName(groups), GROUP_COLORS[groups.length % GROUP_COLORS.length], tabIds);
               }}
             >
               <span className="suggestion-icon">

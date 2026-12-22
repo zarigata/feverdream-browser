@@ -41,7 +41,7 @@ import { THEMES, resolveThemeId } from '../lib/themes';
 import { TitleBar } from './TitleBar';
 import { useChromeMetrics } from './chromeMetrics';
 import { ExtensionsMenu } from './ExtensionsMenu';
-import { GROUP_COLORS } from '../lib/groups';
+import { GROUP_COLORS, nextGroupName } from '../lib/groups';
 import { stepZoom } from '../../shared/zoom';
 
 export function ChromeApp() {
@@ -278,7 +278,7 @@ export function ChromeApp() {
   }, [tabs, groups]);
 
   const createGroup = (name?: string) => {
-    const label = name?.trim() || `Group ${groups.length + 1}`;
+    const label = name?.trim() || nextGroupName(groups);
     void fd.groups.create(
       windowId,
       label,
