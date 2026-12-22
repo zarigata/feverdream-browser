@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 
 pub type VersionVector = BTreeMap<String, i64>;
 
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ClockRelation { Equal, Before, After, Concurrent }
 
 /// Port of `cloneClock`: keep only finite positive counters, floored.
@@ -233,6 +233,37 @@ mod tests {
         assert_eq!(merge_clocks(&clock_fwd, &clock_fwd), clock_fwd);
         assert!(dominates(&clock_fwd, &left));
         assert!(dominates(&clock_fwd, &right));
+    }
+
+    #[test]
+    fn merge_commutative_associative_and_compare_antisym_seed319() {
+        let mut state: u64 = 319;
+        let mut next = move || {
+            state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            ((state >> 33) as u32 % 5) as i64
+        };
+        let mk = |next: &mut dyn FnMut() -> i64| -> VersionVector {
+            let mut c = VersionVector::new();
+            for d in ["A", "B", "C"] { if next() > 0 { c.insert(d.into(), next()); } }
+            c
+        };
+        for _ in 0..50 {
+            let a = mk(&mut next); let b = mk(&mut next); let c = mk(&mut next);
+            assert_eq!(merge_clocks(&a, &b), merge_clocks(&b, &a), "comm {a:?} {b:?}");
+            assert_eq!(merge_clocks(&a, &a), clone_clock(&a), "idempotent {a:?}");
+            assert_eq!(merge_clocks(&merge_clocks(&a, &b), &c), merge_clocks(&a, &merge_clocks(&b, &c)), "assoc {a:?} {b:?} {c:?}");
+            assert_eq!(merge_clocks(&merge_clocks(&a, &b), &c), merge_clocks(&merge_clocks(&a, &c), &b), "merge order {a:?} {b:?} {c:?}");
+            // Antisymmetry: compare(x,y) inverts compare(y,x).
+            let (r, rev) = (compare_clocks(&a, &b), compare_clocks(&b, &a));
+            let inv = |r: ClockRelation| match r {
+                ClockRelation::Before => ClockRelation::After,
+                ClockRelation::After => ClockRelation::Before,
+                other => other,
+            };
+            assert_eq!(inv(r.clone()), rev, "antisym {a:?} {b:?}");
+            // dominates agrees with compare.
+            assert_eq!(dominates(&a, &b), matches!(r, ClockRelation::After | ClockRelation::Equal));
+        }
     }
 
     #[test]
