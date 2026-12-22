@@ -104,4 +104,37 @@ mod tests {
         assert_eq!(bound_custom_css("a{}").len(), 3);
         assert_eq!(bound_custom_css(&"x".repeat(150_000)).chars().count(), 100_000);
     }
+
+    #[test]
+    fn clamp_integer_floors_at_max_plus_fraction() {
+        // max + 1 (2000) caps to max; max + 0.9 floors to max (1440), not max+1.
+        assert_eq!(clamp(Some(1440.9), 0.0, 1440.0, 0.0, true), 1440.0);
+        assert_eq!(clamp(Some(1441.0), 0.0, 1440.0, 0.0, true), 1440.0);
+        assert_eq!(clamp(Some(-0.5), 0.0, 1440.0, 0.0, true), 0.0);
+        assert_eq!(clamp(Some(0.9), 0.0, 1440.0, 0.0, true), 0.0);
+        assert_eq!(clamp(Some(1.0), 0.0, 1440.0, 0.0, true), 1.0);
+    }
+
+    #[test]
+    fn safe_page_url_case_insensitive_schemes() {
+        assert_eq!(safe_page_url(Some("HTTPS://EXAMPLE.COM/"), "fallback", false), "HTTPS://EXAMPLE.COM/");
+        assert_eq!(safe_page_url(Some("  about:BLANK "), "fallback", false), "about:BLANK");
+        assert_eq!(safe_page_url(Some("FILE:///etc/passwd"), "fallback", false), "fallback");
+        assert_eq!(safe_page_url(Some("data:text/html,hi"), "fallback", false), "fallback");
+        assert_eq!(safe_page_url(Some("https:/missing-slash"), "fallback", false), "fallback");
+    }
+
+    #[test]
+    fn css_bound_respects_surrogate_pair_boundary() {
+        // 99,999 ASCII chars + one emoji (2 UTF-16 units) = 100,001 units:
+        // the emoji must be dropped entirely, not split.
+        let input = format!("{}{}", "x".repeat(99_999), "\u{1F600}");
+        let out = bound_custom_css(&input);
+        assert_eq!(out.chars().count(), 99_999);
+        // 99,998 ASCII + emoji = exactly 100,000 units: emoji is kept.
+        let input = format!("{}{}", "x".repeat(99_998), "\u{1F600}");
+        let out = bound_custom_css(&input);
+        assert_eq!(out.chars().count(), 99_999);
+        assert!(out.ends_with('\u{1F600}'));
+    }
 }
