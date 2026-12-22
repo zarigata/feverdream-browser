@@ -125,6 +125,25 @@ mod tests {
     }
 
     #[test]
+    fn clamp_inverted_and_non_finite_inputs() {
+        assert_eq!(num(Some(f64::NEG_INFINITY), 42.0), 42.0);
+        assert_eq!(num(Some(-1.5), 0.0), -1.5);
+        assert_eq!(clamp(Some(f64::NEG_INFINITY), 0.0, 1.0, 0.5, false), 0.5);
+        assert_eq!(clamp(Some(0.5), 0.0, 1.0, 0.5, true), 0.0); // floor to 0
+        assert_eq!(clamp(Some(1.0), 0.0, 1.0, 0.5, true), 1.0); // at max, integer
+        assert_eq!(clamp(Some(-1.0), 0.0, 1.0, 0.5, true), 0.0); // below min floors to 0
+    }
+
+    #[test]
+    fn enum_and_page_edges() {
+        assert_eq!(enum_str(Some("Compact"), &["compact"], "fallback"), "fallback"); // case-sensitive
+        assert_eq!(safe_page_url(Some("about:blank/"), "fallback", false), "fallback"); // not exact match
+        assert_eq!(safe_page_url(Some("feverdream:/one-slash"), "fallback", false), "fallback");
+        assert_eq!(safe_page_url(Some("   "), "fallback", true), "");
+        assert_eq!(safe_page_url(Some("   "), "fallback", false), "fallback");
+    }
+
+    #[test]
     fn css_bound_respects_surrogate_pair_boundary() {
         // 99,999 ASCII chars + one emoji (2 UTF-16 units) = 100,001 units:
         // the emoji must be dropped entirely, not split.
