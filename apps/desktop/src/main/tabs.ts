@@ -317,7 +317,7 @@ export class TabManager implements TabManagerContract {
   async setPinned(tabId: string, pinned: boolean): Promise<void> {
     const tab = this.tabs.get(tabId);
     if (!tab) return;
-    tab.setPinned(pinned);
+    tab.setPinned(pinned === true);
     // The strip renders pinned tabs first; main's order must match it or
     // close/neighbour activation and session restore follow a hidden order.
     const ids = this.order.get(tab.windowId) ?? [];
@@ -404,6 +404,7 @@ export class TabManager implements TabManagerContract {
   /** Clamp an insert index into the pinned zone (pinned tabs) or after it (unpinned). */
   private zoneIndex(ids: string[], pinned: boolean, index: number): number {
     const pinnedCount = ids.filter((id) => this.tabs.get(id)?.isPinned).length;
+    if (Number.isNaN(index)) index = ids.length;
     return pinned ? Math.max(0, Math.min(index, pinnedCount)) : Math.max(pinnedCount, Math.min(index, ids.length));
   }
 
