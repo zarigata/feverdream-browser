@@ -337,7 +337,7 @@ mod tests {
         let e2 = seal_bytes(&KEY, b"same", "aad-b", &NONCE).unwrap();
         assert_eq!(e1.iv, e2.iv);
         assert_ne!(e1.tag, e2.tag);
-        assert_ne!(e1.ct, e2.ct);
+        assert_eq!(e1.ct, e2.ct); // same pt + nonce -> same ciphertext; AAD only affects tag
         let e3 = seal_bytes(&KEY, b"diff", "aad-a", &NONCE).unwrap();
         assert_ne!(e1.tag, e3.tag);
         // Deterministic: identical (key, pt, aad, nonce) -> identical envelope.
