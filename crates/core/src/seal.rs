@@ -188,6 +188,30 @@ mod tests {
     }
 
     #[test]
+    fn open_bytes_length_boundaries_minus_one_zero_plus_one_320() {
+        let env = seal_bytes(&KEY, b"hello", "aad", &NONCE).unwrap();
+        assert_eq!(open_bytes(&KEY, &env, "aad").unwrap(), b"hello");
+        // iv length 11 / 12 / 13: only 12 accepted (malformed otherwise).
+        for n in [11, 13] {
+            let mut bad = env.clone();
+            bad.iv = b64_encode(&vec![0u8; n]);
+            assert_eq!(open_bytes(&KEY, &bad, "aad").unwrap_err(), "malformed envelope", "iv {n}");
+        }
+        // tag length 15 / 16 / 17: only 16 accepted.
+        for n in [15, 17] {
+            let mut bad = env.clone();
+            bad.tag = b64_encode(&vec![0u8; n]);
+            assert_eq!(open_bytes(&KEY, &bad, "aad").unwrap_err(), "malformed envelope", "tag {n}");
+        }
+        // key length 31 / 32 / 33: only 32 accepted.
+        assert!(seal_bytes(&KEY[..31], b"hello", "aad", &NONCE).is_err());
+        assert!(seal_bytes(&[0x42u8; 33], b"hello", "aad", &NONCE).is_err());
+        // Empty ct is a valid seal (empty plaintext) and opens cleanly.
+        let empty = seal_bytes(&KEY, b"", "aad", &NONCE).unwrap();
+        assert_eq!(open_bytes(&KEY, &empty, "aad").unwrap(), b"");
+    }
+
+    #[test]
     fn wrap_unwrap_vek_aad_binds_vault_id_and_key() {
         // Main user action: vault unlock wraps the VEK under a KEK
         // derived from (master_key, vault_id) with AAD bound to the vault.
