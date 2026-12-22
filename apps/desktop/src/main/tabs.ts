@@ -258,6 +258,7 @@ export class TabManager implements TabManagerContract {
     }
     tab.isActive = true;
     tab.lastActiveAt = Date.now();
+    tab.syncZoomFromPage?.();
     this.activeTab.set(windowId, tabId);
 
     const base = this.windows.getBaseWindow(windowId);

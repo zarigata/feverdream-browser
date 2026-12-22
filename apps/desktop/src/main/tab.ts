@@ -290,6 +290,7 @@ export class Tab extends EventEmitter<TabEvents> {
       } else if (mod && !input.alt && (input.key === '=' || input.key === '+' || input.key === '-' || input.key === '_' || input.key === '0')) {
         // Zoom in / out / reset (advertised on the shortcuts page).
         const dir = input.key === '=' || input.key === '+' ? 1 : input.key === '-' || input.key === '_' ? -1 : 0;
+        this.syncZoomFromPage();
         const next = stepZoom(this.zoomFactor, dir);
         event.preventDefault();
         this.setZoom(next);
@@ -335,6 +336,7 @@ export class Tab extends EventEmitter<TabEvents> {
       this.title = url;
     }
     this.lastActiveAt = Date.now();
+    this.syncZoomFromPage();
     this.emitChange();
     if (!isInternalUrl(url) && !this.isPrivate) {
       this.recordHistory(url);
@@ -480,6 +482,19 @@ export class Tab extends EventEmitter<TabEvents> {
 
   stop(): void {
     this.webContents?.stop();
+  }
+
+  /** Chromium zoom is per-origin: a cross-origin navigation, or another tab
+   *  zooming the same origin, changes the page zoom under us. */
+  syncZoomFromPage(): void {
+    const wc = this.webContents;
+    if (!wc) return;
+    try {
+      const z = wc.getZoomFactor();
+      if (Number.isFinite(z) && z > 0) this.zoomFactor = z;
+    } catch {
+      /* destroyed */
+    }
   }
 
   setZoom(factor: number): void {
