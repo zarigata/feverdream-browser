@@ -225,6 +225,18 @@ export function mergeBundles(local: SyncRecord[], remote: SyncRecord[]): SyncRec
   const existingConflicts = new Set(
     [...groups.keys()].filter((key) => key.includes('-conflict-')),
   );
+  // Index existing conflict copies by key → canonical clock strings so the
+  // re-merge guard below is O(1), not a full scan of all groups per loser.
+  const existingConflictClocks = new Map<string, Set<string>>();
+  for (const group of groups.values()) {
+    for (const r of group) {
+      if (r.recordId.includes('-conflict-')) {
+        const set = existingConflictClocks.get(recordKey(r)) ?? new Set<string>();
+        set.add(JSON.stringify(cloneClock(r.clock)));
+        existingConflictClocks.set(recordKey(r), set);
+      }
+    }
+  }
   for (const group of groups.values()) {
     // Pick the deterministic winner first: clock dominance wins outright;
     // equal or concurrent clocks fall back to the last-writer-wins tie-break.
@@ -257,8 +269,7 @@ export function mergeBundles(local: SyncRecord[], remote: SyncRecord[]): SyncRec
         // A conflict copy already present (re-merge of a previous result)
         // must not be re-emitted; it has the same clock as its loser.
         const first = conflictCopy(r);
-        if ([...groups.values()].flat().some((e) => recordKey(e) === recordKey(first)
-          && JSON.stringify(e.clock) === JSON.stringify(cloneClock(r.clock)))) continue;
+        if (existingConflictClocks.get(recordKey(first))?.has(JSON.stringify(cloneClock(r.clock)))) continue;
         let copy = first;
         let n = 1;
         while (used.has(recordKey(copy))) {

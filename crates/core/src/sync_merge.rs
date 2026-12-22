@@ -103,7 +103,17 @@ pub fn merge_bundles(local: &[SyncRecord], remote: &[SyncRecord]) -> Vec<SyncRec
         .filter(|key| key.contains("-conflict-"))
         .cloned()
         .collect();
-    let all_records: Vec<SyncRecord> = groups.values().flatten().cloned().collect();
+    // Index existing conflict copies by key → serialized clocks so the
+    // re-merge guard below is O(1), not a full scan of all records per loser.
+    let mut existing_conflict_clocks: HashMap<String, std::collections::HashSet<String>> = HashMap::new();
+    for group in groups.values() {
+        for r in group {
+            if r.record_id.contains("-conflict-") {
+                existing_conflict_clocks.entry(record_key(r)).or_default()
+                    .insert(crate::sync_clock::serialize_clock(&r.clock));
+            }
+        }
+    }
     let mut out: Vec<SyncRecord> = Vec::new();
     for group in groups.into_values() {
         // Clock dominance wins outright; equal/concurrent clocks fall back
@@ -136,8 +146,7 @@ pub fn merge_bundles(local: &[SyncRecord], remote: &[SyncRecord]) -> Vec<SyncRec
                 // Existing conflict copy with the same clock as its loser
                 // (re-merge) must not be re-emitted.
                 let first = conflict_copy(r);
-                if all_records.iter().any(|e| record_key(e) == record_key(&first)
-                    && crate::sync_clock::serialize_clock(&e.clock) == crate::sync_clock::serialize_clock(&r.clock)) {
+                if existing_conflict_clocks.get(&record_key(&first)).is_some_and(|clocks| clocks.contains(&crate::sync_clock::serialize_clock(&r.clock))) {
                     continue;
                 }
                 let mut copy = first;
