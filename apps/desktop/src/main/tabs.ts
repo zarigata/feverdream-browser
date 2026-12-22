@@ -197,8 +197,9 @@ export class TabManager implements TabManagerContract {
     const nextIds = ids.filter((id) => id !== tabId);
     this.order.set(windowId, nextIds);
 
-    if (tab.url && !isInternalUrl(tab.url)) {
-      this.closedStack.push({ ...snapshot, windowId, isPrivate: tab.isPrivate });
+    const reopenUrl = restorableUrl(tab.url);
+    if (reopenUrl && !isInternalUrl(reopenUrl)) {
+      this.closedStack.push({ ...snapshot, url: reopenUrl, windowId, isPrivate: tab.isPrivate });
       if (this.closedStack.length > 25) this.closedStack.shift();
     }
 

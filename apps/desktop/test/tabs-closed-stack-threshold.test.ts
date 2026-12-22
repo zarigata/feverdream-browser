@@ -73,3 +73,30 @@ describe('closed private tabs never reopen outside their private window', () => 
     expect(h.newWindows).toEqual([]);
   });
 });
+
+describe('closed-tab stack: error-page tabs reopen their original site (24 / 25 / 26, boundary tab failed)', () => {
+  const err = (u: string) => `feverdream://error?url=${encodeURIComponent(u)}&code=-105&desc=ERR_NAME_NOT_RESOLVED`;
+  for (const n of [24, 25, 26]) {
+    it(`${n} closes with every 5th tab and the boundary tab on an error page`, async () => {
+      const h = harness({ w1: { n: n + 1 } });
+      const tabs = (h.tm as unknown as { tabs: Map<string, { url: string }> }).tabs;
+      const closed: string[] = [];
+      for (let i = 0; i < n; i++) {
+        const site = `https://w1t${i}.example/`;
+        if (i % 5 === 0 || i === n - 1) tabs.get(`w1t${i}`)!.url = err(site);
+        await h.tm.close(`w1t${i}`);
+        closed.push(site);
+      }
+      for (let i = 0; i < 30; i++) h.tm.reopenClosed();
+      expect(h.reopened.map((r) => r.url)).toEqual(oracle(closed));
+    });
+  }
+
+  it('an error page wrapping a non-http(s) target is still not reopenable', async () => {
+    const h = harness({ w1: { n: 2 } });
+    (h.tm as unknown as { tabs: Map<string, { url: string }> }).tabs.get('w1t0')!.url = err('javascript:alert(1)');
+    await h.tm.close('w1t0');
+    h.tm.reopenClosed();
+    expect(h.reopened).toEqual([]);
+  });
+});
