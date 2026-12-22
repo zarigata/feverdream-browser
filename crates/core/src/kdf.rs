@@ -93,6 +93,25 @@ mod tests {
     }
 
     #[test]
+    fn hash_length_and_empty_password_boundaries() {
+        for len in [16usize, 32, 64] {
+            let p = crate::crypto::KdfParams { hash_length: len as i64, ..params("QUJDREVGR0g=") };
+            let key = derive_master_key("pw", &p).unwrap();
+            assert_eq!(key.len(), len, "hash_length {len}");
+        }
+        // Empty password is accepted (KDF input, not a policy check).
+        assert!(derive_master_key("", &params("QUJDREVGR0g=")).is_ok());
+        // Empty salt and invalid algorithm are rejected by validation.
+        assert!(derive_master_key("pw", &params("")).is_err());
+        assert!(derive_master_key("pw", &params("QQ==")).is_err()); // 1-byte salt
+        // NFKC: combining accent vs precomposed must collapse.
+        assert_eq!(
+            derive_master_key("café", &params("QUJDREVGR0g=")).unwrap(), // precomposed é
+            derive_master_key("cafe\u{301}", &params("QUJDREVGR0g=")).unwrap() // e + combining acute
+        );
+    }
+
+    #[test]
     fn salt_and_params_change_output() {
         let a = derive_master_key("pw", &params("QUJDREVGR0g=")).unwrap();
         let b = derive_master_key("pw", &params("QUJDREVGR0gA")).unwrap();
