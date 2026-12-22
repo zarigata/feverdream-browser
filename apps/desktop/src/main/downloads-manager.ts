@@ -92,7 +92,8 @@ export class DownloadManager {
     this.broadcastAll();
 
     item.on('updated', (_e, state) => {
-      if (active.removed) return;
+      // `done` already settled this download; a late tick must not revive it in the UI.
+      if (active.removed || this.active.get(id) !== active) return;
       const pausedNow = item.isPaused();
       const newState: DownloadItem['state'] = state === 'interrupted' ? 'interrupted' : pausedNow ? 'paused' : 'progressing';
       // State transitions (pause/resume/interrupt) must never be dropped by the
