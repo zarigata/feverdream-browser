@@ -77,10 +77,13 @@ pub fn normalize_nav_url<S: Fn(&str) -> String>(url: &str, search_url: S) -> Str
             },
         };
         let _ = tail;
-        let tail = rest
-            .strip_prefix(page)
-            .map(|r| if r.starts_with('/') || r.starts_with('?') || r.starts_with('#') { r } else { "" })
-            .unwrap_or("");
+        // `page` is lowercased but `rest` may not be: strip case-insensitively.
+        let tail = if rest.len() >= page.len() && rest[..page.len()].eq_ignore_ascii_case(page) {
+            let r = &rest[page.len()..];
+            if r.starts_with('/') || r.starts_with('?') || r.starts_with('#') { r } else { "" }
+        } else {
+            ""
+        };
         return format!("feverdream://{page}{tail}");
     }
     resolve_address(trimmed, None, search_url).0
@@ -113,6 +116,27 @@ mod tests {
         assert_eq!(resolve_address("localhost:3000", None, search), ("http://localhost:3000".into(), false));
         assert_eq!(resolve_address("127.0.0.1", None, search), ("http://127.0.0.1".into(), false));
         assert_eq!(resolve_address("hello world", None, search), ("https://search.example/?q=hello world".into(), true));
+    }
+
+    #[test]
+    fn normalize_case_and_tail_boundaries() {
+        assert_eq!(normalize_nav_url("feverdream://Settings", search), "feverdream://settings");
+        assert_eq!(normalize_nav_url("feverdream://Settings#Shields", search), "feverdream://settings#Shields");
+        assert_eq!(normalize_nav_url("feverdream://settings/sub/page", search), "feverdream://settings/sub/page");
+        assert_eq!(normalize_nav_url("feverdream://", search), "feverdream://newtab");
+        assert_eq!(normalize_nav_url("feverdream:", search), "feverdream://newtab");
+        assert_eq!(normalize_nav_url("feverdream://settings?", search), "feverdream://settings?");
+        assert_eq!(normalize_nav_url("FEVERDREAM://SETTINGS", search), "feverdream://settings");
+    }
+
+    #[test]
+    fn resolve_dangerous_scheme_boundaries() {
+        assert_eq!(resolve_address("file:///etc/passwd", None, search), ("https://search.example/?q=file:///etc/passwd".into(), true));
+        assert_eq!(resolve_address("data:text/html,<h1>", None, search), ("https://search.example/?q=data:text/html,<h1>".into(), true));
+        assert_eq!(resolve_address("vbscript:msgbox", None, search), ("https://search.example/?q=vbscript:msgbox".into(), true));
+        assert_eq!(resolve_address("mailto:a@b.com", None, search), ("mailto:a@b.com".into(), false));
+        assert_eq!(resolve_address("256.1.1.1", None, search), ("https://search.example/?q=256.1.1.1".into(), true));
+        assert_eq!(resolve_address("255.255.255.255:80", None, search), ("http://255.255.255.255:80".into(), false));
     }
 
     #[test]
