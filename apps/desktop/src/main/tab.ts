@@ -10,6 +10,7 @@ import { isBlockedNav, isExternalProtocol, securityForUrl } from './url-policy';
 import type { AppContext } from './contracts';
 import { IPC } from '../shared/ipc';
 import { ensureProtocolForSession } from './protocol';
+import { stepZoom, ZOOM_MAX, ZOOM_MIN } from '../shared/zoom';
 
 export interface TabInit {
   id?: string;
@@ -289,7 +290,7 @@ export class Tab extends EventEmitter<TabEvents> {
       } else if (mod && !input.alt && (input.key === '=' || input.key === '+' || input.key === '-' || input.key === '_' || input.key === '0')) {
         // Zoom in / out / reset (advertised on the shortcuts page).
         const dir = input.key === '=' || input.key === '+' ? 1 : input.key === '-' || input.key === '_' ? -1 : 0;
-        const next = dir === 0 ? 1 : dir > 0 ? Math.min(5, this.zoomFactor * 1.1) : Math.max(0.25, this.zoomFactor / 1.1);
+        const next = stepZoom(this.zoomFactor, dir);
         event.preventDefault();
         this.setZoom(next);
       }
@@ -485,7 +486,7 @@ export class Tab extends EventEmitter<TabEvents> {
     // Non-finite input (NaN/Infinity from a malformed caller) keeps the
     // current zoom instead of poisoning zoomFactor with NaN.
     if (!Number.isFinite(factor)) return;
-    const clamped = Math.max(0.25, Math.min(5, factor));
+    const clamped = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, factor));
     this.zoomFactor = clamped;
     const wc = this.webContents;
     if (wc) {

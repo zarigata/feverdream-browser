@@ -42,6 +42,7 @@ import { TitleBar } from './TitleBar';
 import { useChromeMetrics } from './chromeMetrics';
 import { ExtensionsMenu } from './ExtensionsMenu';
 import { GROUP_COLORS } from '../lib/groups';
+import { stepZoom } from '../../shared/zoom';
 
 export function ChromeApp() {
   const state = useBrowserState();
@@ -129,9 +130,7 @@ export function ChromeApp() {
         const tabId = (cmd.tabId as string) || activeTab?.id;
         const dir = typeof cmd.dir === 'number' ? cmd.dir : 0;
         if (tabId) {
-          const cur = activeTab?.zoomFactor ?? 1;
-          const next = dir === 0 ? 1 : dir > 0 ? Math.min(5, cur * 1.1) : Math.max(0.25, cur / 1.1);
-          void fd.tabs.setZoom(tabId, Math.round(next * 100) / 100);
+          void fd.tabs.setZoom(tabId, stepZoom(activeTab?.zoomFactor ?? 1, dir));
         }
       }
       if (cmd.cmd === 'cycle-tab' && tabs.length > 1) {
@@ -200,9 +199,7 @@ export function ChromeApp() {
         e.preventDefault();
         const dir = e.key === '=' || e.key === '+' ? 1 : e.key === '-' || e.key === '_' ? -1 : 0;
         if (activeTab) {
-          const cur = activeTab.zoomFactor ?? 1;
-          const next = dir === 0 ? 1 : dir > 0 ? Math.min(5, cur * 1.1) : Math.max(0.25, cur / 1.1);
-          void fd.tabs.setZoom(activeTab.id, Math.round(next * 100) / 100);
+          void fd.tabs.setZoom(activeTab.id, stepZoom(activeTab.zoomFactor ?? 1, dir));
         }
       }
     };
