@@ -8,6 +8,7 @@
 pub mod address;
 pub mod doh;
 pub mod permissions;
+pub mod resolve;
 pub mod download;
 pub mod filters;
 pub mod scoring;
