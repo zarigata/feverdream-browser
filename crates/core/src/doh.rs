@@ -114,4 +114,30 @@ mod tests {
         assert_eq!(resolve_doh_url("   "), None);
         assert_eq!(resolve_doh_url("unknown-id"), None);
     }
+
+    #[test]
+    fn ipv4_mapped_and_link_local_variants_blocked() {
+        assert_eq!(resolve_doh_url("https://[::ffff:127.0.0.1]/"), None);
+        assert_eq!(resolve_doh_url("https://[::ffff:10.0.0.1]/"), None);
+        assert_eq!(resolve_doh_url("https://[fe80::1]/"), None);
+        assert_eq!(resolve_doh_url("https://[fe81::1]/"), None); // any ':' literal is private
+        assert_eq!(resolve_doh_url("https://[ff02::1]/"), None); // multicast
+        assert_eq!(resolve_doh_url("https://[2606:4700:4700::1111]/"), None); // any IPv6 literal blocked
+    }
+
+    #[test]
+    fn cgnat_edges_exact() {
+        assert_eq!(resolve_doh_url("https://100.63.255.255/"), Some("https://100.63.255.255/".into()));
+        assert_eq!(resolve_doh_url("https://100.64.0.0/"), None);
+        assert_eq!(resolve_doh_url("https://100.127.0.1/"), None);
+        assert_eq!(resolve_doh_url("https://100.128.0.0/"), Some("https://100.128.0.0/".into()));
+    }
+
+    #[test]
+    fn doh_provider_id_round_trips_known_urls_only() {
+        assert_eq!(doh_provider_id("cloudflare"), Some("cloudflare"));
+        assert_eq!(doh_provider_id("https://cloudflare-dns.com/dns-query"), Some("cloudflare"));
+        assert_eq!(doh_provider_id("https://doh.example.org/dns-query"), None);
+        assert_eq!(doh_provider_id("https://localhost/"), None);
+    }
 }
