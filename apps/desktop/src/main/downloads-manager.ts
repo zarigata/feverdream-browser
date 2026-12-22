@@ -58,7 +58,7 @@ export class DownloadManager {
     const url = item.getURL();
     const filename = item.getFilename() || 'download';
     const dir = this.targetDir();
-    const savePath = uniqueDownloadPath(dir, filename);
+    const savePath = uniqueDownloadPath(dir, filename, new Set([...this.active.values()].map((a) => a.savePath)));
     const id = randomUUID();
     const record: DownloadItem = {
       id,

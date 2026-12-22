@@ -159,22 +159,25 @@ export function wirePermissionPrompts(ctx: AppContext): void {
 let lastFallbackStamp = 0;
 
 /** Default download path with collision avoidance. */
-export function uniqueDownloadPath(dir: string, filename: string): string {
+/** `reserved` holds paths of in-flight downloads: Chromium writes to a temp
+ *  file until completion, so the final name is not on disk yet. */
+export function uniqueDownloadPath(dir: string, filename: string, reserved: ReadonlySet<string> = new Set()): string {
+  const taken = (p: string) => reserved.has(p) || fs.existsSync(p);
   // Strip NULs and leading dots so '.'/'..'/dotfiles can't alias parent dirs.
   const safeName = filename.replace(/[/\\]/g, '_').replace(/\0/g, '').trim().replace(/^\.+/, '') || 'download';
   let candidate = path.join(dir, safeName);
-  if (!fs.existsSync(candidate)) return candidate;
+  if (!taken(candidate)) return candidate;
   const ext = path.extname(safeName);
   const base = safeName.slice(0, safeName.length - ext.length);
   for (let i = 1; i <= 1000; i++) {
     candidate = path.join(dir, `${base} (${i})${ext}`);
-    if (!fs.existsSync(candidate)) return candidate;
+    if (!taken(candidate)) return candidate;
   }
   // Monotonic fallback: Date.now() alone can repeat within one millisecond.
   const stamp = Math.max(Date.now(), lastFallbackStamp + 1);
   lastFallbackStamp = stamp;
   const fallback = path.join(dir, `${base}-${stamp}${ext}`);
-  if (!fs.existsSync(fallback)) return fallback;
+  if (!taken(fallback)) return fallback;
   return path.join(dir, `${base}-${stamp}-1${ext}`);
 }
 
