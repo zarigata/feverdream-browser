@@ -62,6 +62,31 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  native-core:
+    name: Rust core (feverdream-core)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Rust core tests
+        run: cargo test --manifest-path crates/core/Cargo.toml
+
+      - name: Build native/core addon + smoke
+        working-directory: native/core
+        run: |
+          npm install --no-audit --no-fund
+          npm run build
+          npm test
+
   native-adblock:
     name: Native adblock-rust addon (optional)
     runs-on: ubuntu-latest
