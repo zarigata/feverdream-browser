@@ -25,7 +25,8 @@ describe('TabsService real create/move semantics (static trace + replay)', () =>
 
   it('move(): removes first, then clamps against post-removal length', () => {
     expect(SRC).toContain('oldIds.filter((id) => id !== tabId)');
-    expect(SRC).toContain('Math.max(0, Math.min(index, newIds.length))');
+    expect(SRC).toContain('this.zoneIndex(newIds, tab.isPinned,');
+    expect(SRC).toContain('Math.max(pinnedCount, Math.min(index, ids.length))');
     const moveWithin = (ids: string[], tabId: string, index?: number) => {
       const newIds = ids.filter((id) => id !== tabId);
       const insertAt = typeof index === 'number' ? Math.max(0, Math.min(index, newIds.length)) : newIds.length;

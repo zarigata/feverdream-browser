@@ -108,7 +108,7 @@ export class TabManager implements TabManagerContract {
 
     this.tabs.set(tab.id, tab);
     const ids = this.order.get(windowId) ?? [];
-    if (typeof opts?.index === 'number' && opts.index >= 0 && opts.index <= ids.length) ids.splice(opts.index, 0, tab.id);
+    if (typeof opts?.index === 'number' && opts.index >= 0 && opts.index <= ids.length) ids.splice(this.zoneIndex(ids, false, opts.index), 0, tab.id);
     else ids.push(tab.id);
     this.order.set(windowId, ids);
 
@@ -354,7 +354,7 @@ export class TabManager implements TabManagerContract {
     const oldIndex = oldIds.indexOf(tabId);
     this.order.set(oldWindow, oldIds.filter((id) => id !== tabId));
     const newIds = this.order.get(windowId) ?? [];
-    const insertAt = typeof index === 'number' ? Math.max(0, Math.min(index, newIds.length)) : newIds.length;
+    const insertAt = this.zoneIndex(newIds, tab.isPinned, typeof index === 'number' ? index : newIds.length);
     newIds.splice(insertAt, 0, tabId);
     this.order.set(windowId, newIds);
 
@@ -394,9 +394,17 @@ export class TabManager implements TabManagerContract {
     if (tabIds.length !== current.length || new Set(tabIds).size !== tabIds.length) return;
     const set = new Set(current);
     if (!tabIds.every((id) => set.has(id))) return;
-    this.order.set(windowId, [...tabIds]);
-    this.windows.broadcast(IPC.tabMoved, { tabIds, windowId }, { windowId });
+    const isPinned = (id: string) => !!this.tabs.get(id)?.isPinned;
+    const next = [...tabIds.filter(isPinned), ...tabIds.filter((id) => !isPinned(id))];
+    this.order.set(windowId, next);
+    this.windows.broadcast(IPC.tabMoved, { tabIds: next, windowId }, { windowId });
     this.windows.applyLayout(windowId);
+  }
+
+  /** Clamp an insert index into the pinned zone (pinned tabs) or after it (unpinned). */
+  private zoneIndex(ids: string[], pinned: boolean, index: number): number {
+    const pinnedCount = ids.filter((id) => this.tabs.get(id)?.isPinned).length;
+    return pinned ? Math.max(0, Math.min(index, pinnedCount)) : Math.max(pinnedCount, Math.min(index, ids.length));
   }
 
   async openDevTools(tabId: string): Promise<void> {
