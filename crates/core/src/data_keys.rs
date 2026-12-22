@@ -240,6 +240,54 @@ mod tests {
     }
 
     #[test]
+    fn canonical_url_key_matches_shortcuts_add_oracle() {
+        // Golden table from ShortcutsRepo.add's inline canonicalization
+        // (apps/desktop/src/main/shortcuts.ts:65-68): protocol//host +
+        // pathname + search + hash, throwing on non-http(s) or unparseable
+        // input. Rust returns None for the THROW cases.
+        let cases: &[(&str, &str)] = &[
+            ("https://example.com", "https://example.com/"),
+            ("HTTPS://EXAMPLE.com:443/", "https://example.com/"),
+            ("https://example.com:443", "https://example.com/"),
+            ("https://example.com:80/", "https://example.com:80/"),
+            ("http://example.com:443/", "http://example.com:443/"),
+            ("https://example.com:8080/a?x=1#h", "https://example.com:8080/a?x=1#h"),
+            ("https://user:pass@example.com/", "https://example.com/"),
+            ("https://@example.com/", "https://example.com/"),
+            ("https://example.com./", "https://example.com./"),
+            ("https://münchen.de/", "https://xn--mnchen-3ya.de/"),
+            ("https://faß.de/", "https://xn--fa-hia.de/"),
+            ("https://example.com%2f@evil.com/", "https://evil.com/"),
+            ("https://example.com:0/", "https://example.com:0/"),
+            ("https://example.com:65536/", "THROW"),
+            ("https://example.com:65535/", "https://example.com:65535/"),
+            ("https://example.com:/", "https://example.com/"),
+            ("http://[::1]:8080/", "http://[::1]:8080/"),
+            ("https://[::1]/", "https://[::1]/"),
+            ("https://example.com\\path", "https://example.com/path"),
+            ("https://example.com/a b", "https://example.com/a%20b"),
+            ("https://example.com/a%20b", "https://example.com/a%20b"),
+            ("feverdream://settings", "THROW"),
+            ("javascript:alert(1)", "THROW"),
+            ("not a url", "THROW"),
+            ("", "THROW"),
+            ("   ", "THROW"),
+            ("https://", "THROW"),
+            ("https://example.com:44a/", "THROW"),
+            ("http://example.com", "http://example.com/"),
+            ("https://example.com//", "https://example.com//"),
+        ];
+        for (input, expected) in cases {
+            let got = canonical_url_key(input);
+            if *expected == "THROW" {
+                assert_eq!(got, None, "canonical_url_key {input:?} should be None");
+            } else {
+                assert_eq!(got.as_deref(), Some(*expected), "canonical_url_key {input:?}");
+            }
+        }
+    }
+
+    #[test]
     fn clean_sidebar_url_matches_ts_oracle() {
         // Golden table from apps/desktop/src/main/sidebar.ts cleanSidebarUrl
         // over boundary inputs: default/non-default ports, userinfo,
