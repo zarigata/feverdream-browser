@@ -92,4 +92,40 @@ mod tests {
         let mut stamp = 0;
         assert_eq!(unique_download_path("/d", "f.zip", exists, 1_700_000_000_000, &mut stamp), "/d/f-1700000000000-1.zip");
     }
+
+    #[test]
+    fn fallback_stamp_monotonic_at_zero_boundaries() {
+        let exists = |_: &str| true; // all numbered candidates + fallback exist
+        // now_ms -1, last 0: stamp = max(-1, 0+1) = 1, fallback also exists -> -1 suffix
+        let mut stamp = 0i64;
+        assert_eq!(unique_download_path("/d", "f.zip", exists, -1, &mut stamp), "/d/f-1-1.zip");
+        assert_eq!(stamp, 1);
+        // now_ms 0, last 1: stamp = max(0, 2) = 2 (never goes backwards)
+        let mut stamp = 1i64;
+        assert_eq!(unique_download_path("/d", "f.zip", exists, 0, &mut stamp), "/d/f-2-1.zip");
+        assert_eq!(stamp, 2);
+        // now_ms 1, last -1: stamp = max(1, 0) = 1
+        let mut stamp = -1i64;
+        assert_eq!(unique_download_path("/d", "f.zip", exists, 1, &mut stamp), "/d/f-1-1.zip");
+        assert_eq!(stamp, 1);
+    }
+
+    #[test]
+    fn candidate_1000_is_last_numbered() {
+        // (1)..(999) exist, (1000) free -> numbered path returned
+        let mut names: Vec<String> = vec!["f.zip".into()];
+        for i in 1..=999 { names.push(format!("f ({i}).zip")); }
+        let set: std::collections::HashSet<String> = names.into_iter().collect();
+        let exists = move |p: &str| set.contains(p.rsplit('/').next().unwrap_or(p));
+        assert_eq!(unique_download_path("/d", "f.zip", exists, 42, &mut 0), "/d/f (1000).zip");
+    }
+
+    #[test]
+    fn sanitize_only_leading_dots_stripped() {
+        assert_eq!(sanitize_download_name("a..b.zip"), "a..b.zip"); // inner dots kept
+        assert_eq!(sanitize_download_name(".."), "download"); // all dots stripped -> empty
+        assert_eq!(sanitize_download_name(".zip"), "zip"); // leading dot stripped
+        assert_eq!(sanitize_download_name("f\x00.zip"), "f.zip"); // NUL removed
+        assert_eq!(sanitize_download_name("/"), "_"); // separator only
+    }
 }
