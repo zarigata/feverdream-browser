@@ -149,10 +149,10 @@ export class WindowManager implements WindowManagerContract {
       autoHideMenuBar: process.platform !== 'darwin',
     });
 
-    const makeView = () => {
+    const makeView = (preload: string | undefined) => {
       const view = new WebContentsView({
         webPreferences: {
-          preload: this.preloadPath,
+          preload,
           partition: 'persist:feverdream',
           sandbox: true,
           contextIsolation: true,
@@ -165,9 +165,11 @@ export class WindowManager implements WindowManagerContract {
       ensureProtocolForSession(view.webContents.session);
       return view;
     };
-    const chromeView = makeView();
-    const railView = makeView();
-    const sidebarView = makeView();
+    const chromeView = makeView(this.preloadPath);
+    const railView = makeView(this.preloadPath);
+    // Sidebar apps are third-party sites: no preload, so no privileged API
+    // and no browser events, whatever URL they navigate themselves to.
+    const sidebarView = makeView(undefined);
     chromeView.setBackgroundColor('#00000000');
     railView.setBackgroundColor('#141415');
     sidebarView.setBackgroundColor('#141415');
@@ -579,7 +581,6 @@ export class WindowManager implements WindowManagerContract {
       if (rec.base.isDestroyed()) continue;
       if (opts?.windowId && rec.id !== opts.windowId) continue;
       const targets = [rec.chromeView.webContents, rec.railView.webContents];
-      if (rec.sidebarAppId) targets.push(rec.sidebarView.webContents);
       for (const wc of targets) {
         try {
           if (!wc.isDestroyed()) wc.send(channel, payload);
