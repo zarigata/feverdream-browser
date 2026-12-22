@@ -178,6 +178,36 @@ mod tests {
     }
 
     #[test]
+    fn private_host_minus_one_zero_plus_one_309() {
+        // 172.16/12: 15 (-1), 16, 31 (max), 32 (+1).
+        assert!(!is_private_host("172.15.0.1"));
+        assert!(is_private_host("172.16.0.1"));
+        assert!(is_private_host("172.31.255.255"));
+        assert!(!is_private_host("172.32.0.1"));
+        // CGNAT 100.64/10: 63 (-1), 64, 127 (max), 128 (+1).
+        assert!(!is_private_host("100.63.0.1"));
+        assert!(is_private_host("100.64.0.1"));
+        assert!(is_private_host("100.127.255.255"));
+        assert!(!is_private_host("100.128.0.1"));
+        // Prefix traps: "127x"/"10x" must not match "127."/"10.".
+        assert!(!is_private_host("127x.example.com"));
+        assert!(!is_private_host("10x.example.com"));
+        assert!(is_private_host("127.0.0.1"));
+        assert!(is_private_host("10.255.255.255"));
+        // Link-local / loopback / multicast boundaries.
+        assert!(is_private_host("169.254.0.1"));
+        assert!(!is_private_host("169.253.0.1"));
+        assert!(!is_private_host("169.255.0.1"));
+        assert!(is_private_host("0.0.0.0"));
+        assert!(!is_private_host("1.0.0.0"));
+        // resolve: private custom https rejected at each edge.
+        assert_eq!(resolve_doh_url("https://172.15.0.1/dns-query"), Some("https://172.15.0.1/dns-query".into()));
+        assert_eq!(resolve_doh_url("https://172.16.0.1/dns-query"), None);
+        assert_eq!(resolve_doh_url("https://100.128.0.1/dns-query"), Some("https://100.128.0.1/dns-query".into()));
+        assert_eq!(resolve_doh_url("https://100.127.0.1/dns-query"), None);
+    }
+
+    #[test]
     fn resolve_doh_url_10k_workload_under_baseline_288() {
         // Representative workload: 10k mixed resolves (private, public,
         // known ids) should stay well under 2000ms (no per-call allocation
