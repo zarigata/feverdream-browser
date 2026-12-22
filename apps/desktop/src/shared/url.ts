@@ -221,6 +221,10 @@ export function resolveAddress(
     if (LOCALHOST_RE.test(value) || IPV4_RE.test(value)) return { url: `http://${value}`, isSearch: false };
     return { url: `https://${value}`, isSearch: false };
   }
+  // Bare IPv6 literal ([::1]:3000/x): an address like bare IPv4, not search text.
+  if (/^\[[0-9a-f:.]+\](:\d+)?([/?#]\S*)?$/i.test(value) && validAuthority(`http://${value}`)) {
+    return { url: `http://${value}`, isSearch: false };
+  }
   return { url: searchUrlFor(value, settings), isSearch: true };
 }
 

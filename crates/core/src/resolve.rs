@@ -47,7 +47,25 @@ pub fn resolve_address<S: Fn(&str) -> String>(
         }
         return (format!("https://{value}"), false);
     }
+    // Bare IPv6 literal ([::1]:3000/x): an address like bare IPv4, not search text.
+    if is_bare_ipv6(value) && valid_authority(&format!("http://{value}")) {
+        return (format!("http://{value}"), false);
+    }
     (search_url(value), true)
+}
+
+/// Mirrors `/^\[[0-9a-f:.]+\](:\d+)?([/?#]\S*)?$/i` in url.ts.
+fn is_bare_ipv6(value: &str) -> bool {
+    let Some(rest) = value.strip_prefix('[') else { return false };
+    let Some(close) = rest.find(']') else { return false };
+    let (host, after) = (&rest[..close], &rest[close + 1..]);
+    if host.is_empty() || !host.bytes().all(|b| b.is_ascii_hexdigit() || b == b':' || b == b'.') {
+        return false;
+    }
+    let tail_start = after.find(['/', '?', '#']).unwrap_or(after.len());
+    let (port, tail) = (&after[..tail_start], &after[tail_start..]);
+    let port_ok = port.is_empty() || (port.len() > 1 && port.starts_with(':') && port[1..].bytes().all(|b| b.is_ascii_digit()));
+    port_ok && !tail.chars().any(char::is_whitespace)
 }
 
 /// Port of `normalizeNavUrl` for `feverdream:` inputs and the empty case.
@@ -184,5 +202,38 @@ mod tests {
         assert_eq!(normalize_nav_url("feverdream:settings?tab=privacy", search), "feverdream://settings?tab=privacy");
         assert_eq!(normalize_nav_url("", search), "feverdream://newtab");
         assert_eq!(normalize_nav_url("example.com", search), "https://example.com");
+    }
+}
+
+#[cfg(test)]
+mod ipv6_tests {
+    use super::resolve_address;
+
+    /// Same table as apps/desktop/test/resolve-ipv6-port-boundaries.test.ts.
+    const IPV6_TABLE: &[(&str, Option<&str>)] = &[
+        ("[::1]", Some("http://[::1]")),
+        ("[::1]:0", None),
+        ("[::1]:1", Some("http://[::1]:1")),
+        ("[::1]:3000/x?y#z", Some("http://[::1]:3000/x?y#z")),
+        ("[::1]:65535", Some("http://[::1]:65535")),
+        ("[::1]:65536", None),
+        ("[::1]:", None),
+        ("[::1]:3000 x", None),
+        ("[fe80::1%25en0]:80", None),
+        ("[]:80", None),
+        ("[gg::1]:80", None),
+        ("[::1]:3a", None),
+        ("[2001:db8::1]/path", Some("http://[2001:db8::1]/path")),
+    ];
+
+    #[test]
+    fn bare_ipv6_port_boundaries_match_typescript() {
+        for (input, want) in IPV6_TABLE {
+            let (url, is_search) = resolve_address(input, None, |q| format!("search:{q}"));
+            match want {
+                None => assert!(is_search, "{input} should be search, got {url}"),
+                Some(w) => assert_eq!((url.as_str(), is_search), (*w, false), "{input}"),
+            }
+        }
     }
 }
