@@ -170,11 +170,9 @@ function openDb(dbPath: string): OpenedDb {
       raw.exec(SCHEMA);
       return raw;
     } catch (err) {
-      try {
-        raw.close();
-      } catch {
-        /* ignore */
-      }
+      // Do not close here: DatabaseSync.close() deletes the -wal/-shm
+      // sidecars, and openDb's quarantine step must move them alongside the
+      // main file. The handle is abandoned; the file is renamed away below.
       throw err;
     }
   };
