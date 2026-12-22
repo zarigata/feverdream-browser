@@ -67,6 +67,35 @@ mod tests {
     }
 
     #[test]
+    fn minus_one_zero_plus_one_305() {
+        // errcode: 10 (-1 of 11), 11, 12 (+1); 25, 26, 27; negative codes.
+        assert!(!is_corruption_error(Some(10), None));
+        assert!(is_corruption_error(Some(11), None));
+        assert!(!is_corruption_error(Some(12), None));
+        assert!(!is_corruption_error(Some(25), None));
+        assert!(is_corruption_error(Some(26), None));
+        assert!(!is_corruption_error(Some(27), None));
+        assert!(!is_corruption_error(Some(0), None));
+        assert!(!is_corruption_error(Some(-1), None));
+        assert!(!is_corruption_error(Some(-26), None));
+        // Extended codes: low byte 0x0a/0x0b/0x0c and 0x19/0x1a/0x1b.
+        assert!(!is_corruption_error(Some(0x0100_000a), None));
+        assert!(is_corruption_error(Some(0x0100_000b), None));
+        assert!(!is_corruption_error(Some(0x0100_000c), None));
+        assert!(!is_corruption_error(Some(0x0100_0019), None));
+        assert!(is_corruption_error(Some(0x0100_001a), None));
+        assert!(!is_corruption_error(Some(0x0100_001b), None));
+        // Header length: 0, 15 (-1), 16, 17 (+1).
+        assert!(header_looks_corrupt(&[]));
+        assert!(header_looks_corrupt(&SQLITE_MAGIC[..15]));
+        assert!(!header_looks_corrupt(SQLITE_MAGIC));
+        assert!(!header_looks_corrupt(b"SQLite format 3\0x"));
+        // Message-only fallthrough at boundary substrings.
+        assert!(!is_corruption_error(None, Some("")));
+        assert!(!is_corruption_error(Some(1), Some("constraint failed")));
+    }
+
+    #[test]
     fn header_length_boundaries() {
         assert!(header_looks_corrupt(&SQLITE_MAGIC[..15])); // one byte short
         assert!(!header_looks_corrupt(SQLITE_MAGIC)); // exactly 16 bytes
