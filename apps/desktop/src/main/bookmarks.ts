@@ -544,7 +544,8 @@ export class BookmarksRepo implements BookmarksRepoContract {
         );
       }
     });
-    this.legacyIndex = null;
+    // Every row was just written in canonical form: no legacy rows remain to scan for.
+    this.legacyIndex = new Map();
     this.notify();
   }
 }

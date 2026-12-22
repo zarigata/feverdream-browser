@@ -57,4 +57,21 @@ describe('findByUrl vs exhaustive-scan oracle after edits to collided legacy row
     expect(repo.findByUrl('https://three.example/')?.id).toBe('remote-3');
     db.close(); fs.rmSync(dir, { recursive: true, force: true });
   });
+  it('replaceAll leaves only canonical rows, so the next miss does not rescan the table', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fd-bmscan-'));
+    const db = new Db(path.join(dir, 'p.db'));
+    const repo = new BookmarksRepo({ db } as never);
+    db.run("INSERT INTO bookmarks (id, url, title, sort_order, created_at, updated_at) VALUES ('legacy', 'HTTPS://LEG.EXAMPLE:443/', 'L', 0, 1, 1)");
+    const proto = BookmarksRepo.prototype as unknown as { canonicalizeLegacyRows: () => Map<string, string> };
+    let scans = 0;
+    const real = proto.canonicalizeLegacyRows;
+    (repo as unknown as { canonicalizeLegacyRows: () => Map<string, string> }).canonicalizeLegacyRows = function (this: unknown) { scans++; return real.call(this); };
+    repo.replaceAll([...repo.list(), { id: 'n1', url: 'HTTPS://NEW.EXAMPLE/x', title: 'N', favicon: null, folder: null, order: 1, createdAt: 1, updatedAt: 1 }]);
+    expect(repo.findByUrl('https://missing.example/')).toBeNull();
+    expect(repo.findByUrl('https://leg.example/')?.id).toBe('legacy');
+    expect(repo.findByUrl('https://new.example/x')?.id).toBe('n1');
+    expect(scans).toBe(0);
+    db.close(); fs.rmSync(dir, { recursive: true, force: true });
+  });
 });
+
