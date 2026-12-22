@@ -1,0 +1,104 @@
+//! Argon2id master-key derivation ported from `deriveMasterKey` in
+//! `packages/crypto/src/index.ts`. Passwords are NFKC-normalized before
+//! hashing (matching the TS `normalizePassword`), salts are base64-decoded,
+//! and parameters are validated with the shared KDF limits.
+
+use argon2::{Algorithm, Argon2, Params, Version};
+use unicode_normalization::UnicodeNormalization;
+
+pub fn normalize_password(password: &str) -> String {
+    password.nfkc().collect()
+}
+
+fn b64_value(b: u8) -> Option<u32> {
+    match b {
+        b'A'..=b'Z' => Some((b - b'A') as u32),
+        b'a'..=b'z' => Some((b - b'a') as u32 + 26),
+        b'0'..=b'9' => Some((b - b'0') as u32 + 52),
+        b'+' => Some(62),
+        b'/' => Some(63),
+        _ => None,
+    }
+}
+
+pub fn decode_base64(input: &str) -> Vec<u8> {
+    let mut out = Vec::new();
+    let mut acc: u32 = 0;
+    let mut bits = 0;
+    for b in input.bytes().filter(|&b| b != b'=') {
+        let Some(v) = b64_value(b) else { return out };
+        acc = (acc << 6) | v;
+        bits += 6;
+        if bits >= 8 {
+            bits -= 8;
+            out.push(((acc >> bits) & 0xff) as u8);
+        }
+    }
+    out
+}
+
+/// Port of `deriveMasterKey`: returns the raw key bytes.
+pub fn derive_master_key(password: &str, params: &crate::crypto::KdfParams) -> Result<Vec<u8>, String> {
+    crate::crypto::validate_kdf_params(params)?;
+    let salt = decode_base64(&params.salt_b64);
+    let normalized = normalize_password(password);
+    let argon = Argon2::new(
+        Algorithm::Argon2id,
+        Version::V0x13,
+        Params::new(
+            params.memory_kib as u32,
+            params.iterations as u32,
+            params.parallelism as u32,
+            Some(params.hash_length as usize),
+        ).map_err(|e| e.to_string())?,
+    );
+    let mut out = vec![0u8; params.hash_length as usize];
+    argon.hash_password_into(normalized.as_bytes(), &salt, &mut out)
+        .map_err(|e| e.to_string())?;
+    Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn params(salt_b64: &str) -> crate::crypto::KdfParams {
+        crate::crypto::KdfParams {
+            algorithm: "argon2id".into(),
+            memory_kib: 8 * 1024,
+            iterations: 1,
+            parallelism: 1,
+            hash_length: 32,
+            salt_b64: salt_b64.into(),
+        }
+    }
+
+    #[test]
+    fn derivation_is_deterministic() {
+        let p = params("QUJDREVGR0g=");
+        let a = derive_master_key("correct horse battery staple", &p).unwrap();
+        let b = derive_master_key("correct horse battery staple", &p).unwrap();
+        assert_eq!(a, b);
+        assert_eq!(a.len(), 32);
+    }
+
+    #[test]
+    fn nfkc_normalization_collapses_equivalents() {
+        let p = params("QUJDREVGR0g=");
+        // Full-width "pass" vs ASCII "pass" must derive the same key.
+        assert_eq!(
+            derive_master_key("ｐａｓｓ", &p).unwrap(),
+            derive_master_key("pass", &p).unwrap()
+        );
+    }
+
+    #[test]
+    fn salt_and_params_change_output() {
+        let a = derive_master_key("pw", &params("QUJDREVGR0g=")).unwrap();
+        let b = derive_master_key("pw", &params("QUJDREVGR0gA")).unwrap();
+        assert_ne!(a, b);
+        assert!(derive_master_key("pw", &crate::crypto::KdfParams {
+            algorithm: "argon2i".into(), ..params("QUJDREVGR0g=")
+        }).is_err());
+    }
+}
