@@ -133,4 +133,31 @@ mod tests {
         assert!(dominates(&vv(&[("a", 1)]), &vv(&[("a", 1)])));
         assert!(!dominates(&vv(&[("a", 1), ("b", 2)]), &vv(&[("a", 2), ("b", 1)])));
     }
+
+    #[test]
+    fn bump_negative_amount_still_increments_by_one() {
+        // amount.max(1): bump by -1 or 0 never decreases the counter.
+        assert_eq!(bump_clock(&vv(&[("dev", 5)]), "dev", -1), vv(&[("dev", 6)]));
+        assert_eq!(bump_clock(&vv(&[("dev", 5)]), "dev", 0), vv(&[("dev", 6)]));
+        assert_eq!(bump_clock(&vv(&[]), "dev", -100), vv(&[("dev", 1)]));
+    }
+
+    #[test]
+    fn compare_treats_missing_keys_as_zero() {
+        assert_eq!(compare_clocks(&vv(&[("a", 1)]), &vv(&[])), ClockRelation::After);
+        assert_eq!(compare_clocks(&vv(&[]), &vv(&[("a", 1)])), ClockRelation::Before);
+        // Explicit 0 vs missing key: clone normalizes both away.
+        assert_eq!(compare_clocks(&clone_clock(&vv(&[("a", 0)])), &vv(&[])), ClockRelation::Equal);
+        assert!(dominates(&vv(&[("a", 1)]), &vv(&[])));
+        assert!(dominates(&vv(&[]), &vv(&[])));
+    }
+
+    #[test]
+    fn merge_skips_non_positive_and_is_idempotent() {
+        let merged = merge_clocks(&vv(&[("a", 2)]), &vv(&[("b", 0), ("c", -3)]));
+        assert_eq!(merged, vv(&[("a", 2)]));
+        let once = merge_clocks(&vv(&[("a", 2), ("b", 1)]), &vv(&[("a", 1), ("b", 3)]));
+        assert_eq!(merge_clocks(&once, &once), once);
+        assert_eq!(merge_clocks(&once, &vv(&[("a", 2), ("b", 1)])), once);
+    }
 }
