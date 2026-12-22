@@ -213,6 +213,27 @@ pub fn derive_auth_proof(master_key_hex: String, vault_id: String) -> Result<Str
     Ok(seal::derive_auth_proof(&key, &vault_id))
 }
 
+/// Unwrap a VEK from its JSON envelope (`v`, `alg`, `iv`, `ct`, `tag`)
+/// using a hex master key and vault id. Returns the VEK as hex.
+#[napi]
+pub fn unwrap_vek(envelope_json: String, master_key_hex: String, vault_id: String) -> Result<String> {
+    let v: serde_json::Value = serde_json::from_str(&envelope_json)
+        .map_err(|e| napi::Error::from_reason(format!("invalid envelope JSON: {e}")))?;
+    let get = |k: &str| v.get(k).and_then(serde_json::Value::as_str)
+        .ok_or_else(|| napi::Error::from_reason(format!("missing envelope field: {k}"))).map(str::to_string);
+    let env = seal::Envelope {
+        v: v.get("v").and_then(serde_json::Value::as_u64).unwrap_or(0) as u32,
+        alg: get("alg")?,
+        iv: get("iv")?,
+        ct: get("ct")?,
+        tag: get("tag")?,
+    };
+    let key = decode_hex(&master_key_hex)?;
+    seal::unwrap_vek(&env, &key, &vault_id)
+        .map(|b| encode_hex(&b))
+        .map_err(|e| napi::Error::from_reason(e))
+}
+
 fn hex_encode(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }

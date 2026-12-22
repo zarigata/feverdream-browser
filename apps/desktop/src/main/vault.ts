@@ -472,7 +472,26 @@ export class VaultServiceImpl implements VaultServiceContract {
       throw new Error('Invalid master password');
     }
     try {
-      const { vek } = await unlockVault(masterPassword, meta.vaultId, meta.wrappedVek);
+      let vek: Buffer;
+      const core = rustCore();
+      if (core) {
+        try {
+          // Rust-first: derive the master key and unwrap the VEK natively.
+          // Falls back to the TS unlockVault on any error (e.g. wrong password
+          // still surfaces as the same Invalid master password below).
+          const masterKeyHex = core.deriveMasterKey(
+            masterPassword, meta.wrappedVek.kdf.algorithm,
+            meta.wrappedVek.kdf.memoryKiB, meta.wrappedVek.kdf.iterations,
+            meta.wrappedVek.kdf.parallelism, meta.wrappedVek.kdf.hashLength,
+            meta.wrappedVek.kdf.salt,
+          );
+          vek = Buffer.from(core.unwrapVek(JSON.stringify(meta.wrappedVek), masterKeyHex, meta.vaultId), 'hex');
+        } catch {
+          vek = (await unlockVault(masterPassword, meta.vaultId, meta.wrappedVek)).vek;
+        }
+      } else {
+        vek = (await unlockVault(masterPassword, meta.vaultId, meta.wrappedVek)).vek;
+      }
       zeroize(this.vek);
       this.vek = vek;
       this.unlocked = true;
