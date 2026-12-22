@@ -227,6 +227,90 @@ pub struct VaultRecordRow {
     pub clock: String,
 }
 
+pub const COLLECTIONS: &[&str] = &["bookmarks", "passwords", "settings", "history", "openTabs", "mods"];
+
+/// Port of `decodeBundle` validation, operating on already-parsed JSON
+/// values (JSON parsing itself stays in the host layer). Returns an error
+/// string prefixed with `Invalid bundle:` on the first bad field, in the
+/// same order the TS validator checks fields.
+pub fn validate_bundle_value(v: &serde_json::Value) -> Result<RemoteBundle, String> {
+    let err = |what: &str| format!("Invalid bundle: {what}");
+    let raw = v.as_object().ok_or_else(|| err("bundle must be an object"))?;
+    if raw.get("schemaVersion").and_then(serde_json::Value::as_u64) != Some(BUNDLE_SCHEMA_VERSION as u64) {
+        return Err(err("unsupported schemaVersion"));
+    }
+    let device_id = raw.get("deviceId").and_then(serde_json::Value::as_str)
+        .filter(|s| !s.is_empty()).ok_or_else(|| err("missing deviceId"))?.to_string();
+    let device_name = raw.get("deviceName").and_then(serde_json::Value::as_str).unwrap_or("").to_string();
+    let generated_at = raw.get("generatedAt").and_then(serde_json::Value::as_i64)
+        .ok_or_else(|| err("missing generatedAt"))?;
+    let records_raw = raw.get("records").and_then(serde_json::Value::as_array)
+        .ok_or_else(|| err("records must be an array"))?;
+    let mut records = Vec::new();
+    for (i, r) in records_raw.iter().enumerate() {
+        records.push(validate_record_value(r, i)?);
+    }
+    let tombstones_raw = match raw.get("tombstones") {
+        None => Vec::new(),
+        Some(serde_json::Value::Array(arr)) => arr.clone(),
+        Some(_) => return Err(err("tombstones must be an array")),
+    };
+    let mut tombstones = Vec::new();
+    for (i, t) in tombstones_raw.iter().enumerate() {
+        tombstones.push(validate_tombstone_value(t, i)?);
+    }
+    Ok(RemoteBundle { schema_version: BUNDLE_SCHEMA_VERSION, device_id, device_name, generated_at, records, tombstones })
+}
+
+fn validate_collection(v: Option<&serde_json::Value>, what: &str) -> Result<String, String> {
+    v.and_then(serde_json::Value::as_str).filter(|s| COLLECTIONS.contains(&s))
+        .map(|s| s.to_string())
+        .ok_or_else(|| format!("Invalid bundle: unknown collection in {what}"))
+}
+
+fn validate_clock_value(v: &serde_json::Value, what: &str) -> Result<VersionVector, String> {
+    let obj = v.as_object().ok_or_else(|| format!("Invalid bundle: {} must be an object", what))?;
+    let mut clock = VersionVector::new();
+    for (device_id, counter) in obj {
+        let n = counter.as_i64().ok_or_else(|| format!("Invalid bundle: bad clock counter in {what}"))?;
+        if n < 0 { return Err(format!("Invalid bundle: bad clock counter in {what}")); }
+        clock.insert(device_id.clone(), n);
+    }
+    Ok(clock)
+}
+
+fn validate_record_value(v: &serde_json::Value, index: usize) -> Result<SyncRecord, String> {
+    let what = format!("records[{index}]");
+    let raw = v.as_object().ok_or_else(|| format!("Invalid bundle: {what} must be an object"))?;
+    let collection = validate_collection(raw.get("collection"), &what)?;
+    let record_id = raw.get("recordId").and_then(serde_json::Value::as_str)
+        .filter(|s| !s.is_empty()).ok_or_else(|| format!("Invalid bundle: missing recordId in {what}"))?;
+    let id = raw.get("id").and_then(serde_json::Value::as_str)
+        .filter(|s| !s.is_empty()).ok_or_else(|| format!("Invalid bundle: missing id in {what}"))?;
+    let version = raw.get("version").and_then(serde_json::Value::as_i64)
+        .filter(|n| *n >= 0).ok_or_else(|| format!("Invalid bundle: bad version in {what}"))?;
+    let updated_at = raw.get("updatedAt").and_then(serde_json::Value::as_i64)
+        .ok_or_else(|| format!("Invalid bundle: bad updatedAt in {what}"))?;
+    let deleted = raw.get("deleted").and_then(serde_json::Value::as_bool)
+        .ok_or_else(|| format!("Invalid bundle: bad deleted flag in {what}"))?;
+    let ciphertext = raw.get("ciphertext").and_then(serde_json::Value::as_str)
+        .ok_or_else(|| format!("Invalid bundle: bad ciphertext in {what}"))?;
+    let clock = validate_clock_value(raw.get("clock").unwrap_or(&serde_json::Value::Null), &what)?;
+    Ok(SyncRecord { id: id.to_string(), collection, record_id: record_id.to_string(), version, updated_at, deleted, clock, ciphertext: ciphertext.to_string() })
+}
+
+fn validate_tombstone_value(v: &serde_json::Value, index: usize) -> Result<Tombstone, String> {
+    let what = format!("tombstones[{index}]");
+    let raw = v.as_object().ok_or_else(|| format!("Invalid bundle: {what} must be an object"))?;
+    let collection = validate_collection(raw.get("collection"), &what)?;
+    let record_id = raw.get("recordId").and_then(serde_json::Value::as_str)
+        .filter(|s| !s.is_empty()).ok_or_else(|| format!("Invalid bundle: missing recordId in {what}"))?;
+    let deleted_at = raw.get("deletedAt").and_then(serde_json::Value::as_i64)
+        .ok_or_else(|| format!("Invalid bundle: bad deletedAt in {what}"))?;
+    let clock = validate_clock_value(raw.get("clock").unwrap_or(&serde_json::Value::Null), &what)?;
+    Ok(Tombstone { collection, record_id: record_id.to_string(), clock, deleted_at })
+}
+
 fn parse_clock_json(raw: &str) -> VersionVector {
     if raw.is_empty() { return VersionVector::new(); }
     // Minimal flat-object JSON parser: {"dev":1,"other":2}. Anything
@@ -343,6 +427,33 @@ mod tests {
         assert_eq!(pending[0].id, "bookmarks:b1");
         assert_eq!(pending[0].clock.get("a"), Some(&2));
         assert!(pending_changes_from_rows(&[VaultRecordRow { clock: "{bad".into(), ..rows[0].clone() }])[0].clock.is_empty());
+    }
+
+    #[test]
+    fn bundle_validation() {
+        let good = serde_json::json!({
+            "schemaVersion": 1, "deviceId": "dev-a", "deviceName": "A", "generatedAt": 5000,
+            "records": [{ "id": "bookmarks:b1", "collection": "bookmarks", "recordId": "b1",
+                          "version": 1, "updatedAt": 100, "deleted": false, "clock": {"a": 1}, "ciphertext": "ct" }],
+            "tombstones": []
+        });
+        assert!(validate_bundle_value(&good).is_ok());
+
+        let mut bad = good.clone();
+        bad["schemaVersion"] = serde_json::json!(2);
+        assert_eq!(validate_bundle_value(&bad).unwrap_err(), "Invalid bundle: unsupported schemaVersion");
+
+        let mut bad = good.clone();
+        bad["records"][0]["collection"] = serde_json::json!("unknown");
+        assert!(validate_bundle_value(&bad).unwrap_err().contains("unknown collection"));
+
+        let mut bad = good.clone();
+        bad["records"][0]["clock"] = serde_json::json!({"a": -1});
+        assert!(validate_bundle_value(&bad).unwrap_err().contains("bad clock counter"));
+
+        let mut bad = good.clone();
+        bad["records"][0]["deleted"] = serde_json::json!("yes");
+        assert!(validate_bundle_value(&bad).unwrap_err().contains("bad deleted flag"));
     }
 
     #[test]
