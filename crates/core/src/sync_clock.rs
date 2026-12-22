@@ -153,6 +153,58 @@ mod tests {
     }
 
     #[test]
+    fn set_counter_negative_does_not_decrease_or_insert_zero() {
+        assert_eq!(set_clock_counter(&vv(&[("dev", 5)]), "dev", -1), vv(&[("dev", 5)]));
+        assert_eq!(set_clock_counter(&vv(&[]), "dev", -1), vv(&[("dev", 0)])); // or_insert then max(0, -1)
+        assert_eq!(set_clock_counter(&vv(&[]), "dev", 0), vv(&[("dev", 0)]));
+        assert_eq!(serialize_clock(&vv(&[("dev", -1)])), "{}"); // clone drops non-positive
+    }
+
+    #[test]
+    fn seeded_event_orders_converge() {
+        // Two devices emit the same multiset of increments in different
+        // orders (fixed seed 42). Merging either side's clock must give
+        // the same result, and merge must be associative + idempotent.
+        let mut state: u64 = 42;
+        let mut next = move || {
+            state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            ((state >> 33) as u32 % 3) as usize // 0=A, 1=B, 2=C
+        };
+        let devices = ["A", "B", "C"];
+        let mut events = Vec::new();
+        for _ in 0..30 { events.push(devices[next()]); }
+        let mut clock_fwd = vv(&[]);
+        for d in &events { clock_fwd = increment_clock(&clock_fwd, d); }
+        let mut clock_rev = vv(&[]);
+        for d in events.iter().rev() { clock_rev = increment_clock(&clock_rev, d); }
+        assert_eq!(clock_fwd, clock_rev, "increment order must not matter");
+        // Split events 15/15 as two replicas, merge both ways. Merge is
+        // pointwise MAX (not sum): each device's counter only advances on
+        // its own device, so the merged clock is the max of the halves.
+        let mut left = vv(&[]);
+        for d in &events[..15] { left = increment_clock(&left, d); }
+        let mut right = vv(&[]);
+        for d in &events[15..] { right = increment_clock(&right, d); }
+        let merged = merge_clocks(&left, &right);
+        for d in devices {
+            let expected = left.get(d).copied().unwrap_or(0).max(right.get(d).copied().unwrap_or(0));
+            assert_eq!(merged.get(d).copied().unwrap_or(0), expected, "device {d}");
+        }
+        assert_eq!(merge_clocks(&right, &left), merged);
+        assert_eq!(merge_clocks(&merged, &merged), merged);
+        // A replica that merges the other's clock and re-bumps its own
+        // device reaches the same state regardless of merge order.
+        let mut a = merge_clocks(&left, &right);
+        a = increment_clock(&a, "A");
+        let mut b = merge_clocks(&right, &left);
+        b = increment_clock(&b, "A");
+        assert_eq!(a, b);
+        assert_eq!(merge_clocks(&clock_fwd, &clock_fwd), clock_fwd);
+        assert!(dominates(&clock_fwd, &left));
+        assert!(dominates(&clock_fwd, &right));
+    }
+
+    #[test]
     fn merge_skips_non_positive_and_is_idempotent() {
         let merged = merge_clocks(&vv(&[("a", 2)]), &vv(&[("b", 0), ("c", -3)]));
         assert_eq!(merged, vv(&[("a", 2)]));
