@@ -157,9 +157,12 @@ mod tests {
         for host in ["fe7f::1", "fbff::1", "feff::1"] {
             assert!(is_private_host(host), "{host} should be private");
         }
-        // DNS names that merely resemble the prefixes (but don't start
-        // with the exact prefix and contain no ':') are public.
-        for host in ["fe80x", "fc0x", "fd0x", "ff0x"] {
+        // Names starting with the exact two-hex-digit prefixes (fe80, ff)
+        // are private even without a ':'; fc00/fd00 need both digits.
+        for host in ["fe80x", "ff0x"] {
+            assert!(is_private_host(host), "{host} should be private");
+        }
+        for host in ["fc0x", "fd0x"] {
             assert!(!is_private_host(host), "{host} should be public");
         }
         // Look-alike DNS names: private in the port AND in the TS regex
