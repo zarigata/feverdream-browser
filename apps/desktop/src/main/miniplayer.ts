@@ -341,6 +341,10 @@ export class MiniPlayerService implements MiniPlayerContract {
   async setBounds(bounds: { x: number; y: number; width: number; height: number }): Promise<void> {
     const win = this._win;
     if (!win || win.isDestroyed()) return;
+    const raw = (bounds ?? {}) as Record<string, unknown>;
+    const [x, y, width, height] = ['x', 'y', 'width', 'height'].map((k) => raw[k]);
+    if (![x, y, width, height].every((v) => typeof v === 'number' && Number.isFinite(v))) return;
+    bounds = { x: x as number, y: y as number, width: width as number, height: height as number };
     let workArea = { x: 0, y: 0, width: 10000, height: 10000 };
     try {
       const electron = (await import('electron')) as unknown as {
