@@ -46,8 +46,11 @@ export class StateFile<T extends object> {
       // The oldest backup is the likeliest to hold real user data: never overwrite it.
       const slots = [`${this.filePath}.corrupt`, `${this.filePath}.corrupt.1`, `${this.filePath}.corrupt.2`];
       const slot = slots.find((p) => !fs.existsSync(p)) ?? slots[slots.length - 1];
-      try { fs.copyFileSync(this.filePath, slot); } catch { /* unreadable or not a file */ }
+      let saved = false;
+      try { fs.copyFileSync(this.filePath, slot); saved = true; } catch { /* unreadable or not a file */ }
       this.value = { ...this.defaults };
+      // Heal once the bytes are safe, or every launch re-quarantines the same file.
+      if (saved) this.persist();
     }
     return this.value;
   }

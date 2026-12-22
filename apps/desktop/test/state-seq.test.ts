@@ -10,12 +10,16 @@ function tmpFile() {
 }
 
 describe('StateFile load resilience', () => {
-  it('corrupt JSON → defaults, file left intact for inspection', () => {
+  it('corrupt JSON → defaults, original bytes kept in .corrupt, main file healed', () => {
     const p = tmpFile();
     fs.writeFileSync(p, '{not json');
     const sf = new StateFile(p, { a: 1, b: 'x' });
     expect(sf.load()).toEqual({ a: 1, b: 'x' });
-    expect(fs.readFileSync(p, 'utf8')).toBe('{not json');
+    expect(fs.readFileSync(`${p}.corrupt`, 'utf8')).toBe('{not json');
+    expect(JSON.parse(fs.readFileSync(p, 'utf8'))).toEqual({ a: 1, b: 'x' });
+    // Next launch reads the healed file: no second quarantine slot.
+    expect(new StateFile(p, { a: 1, b: 'x' }).load()).toEqual({ a: 1, b: 'x' });
+    expect(fs.existsSync(`${p}.corrupt.1`)).toBe(false);
   });
   it('array/scalar JSON → defaults', () => {
     const p1 = tmpFile(); fs.writeFileSync(p1, '[1,2,3]');
