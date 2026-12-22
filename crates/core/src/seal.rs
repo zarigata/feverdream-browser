@@ -1,0 +1,209 @@
+//! AES-256-GCM sealing and HKDF derivation ported from
+//! `packages/crypto/src/index.ts`. Envelope format is byte-for-byte
+//! compatible: `{ v, alg: "A256GCM", iv, ct, tag }` with base64 fields and
+//! `FD1.iv.ct.tag` string envelopes. Nonces are supplied by the caller
+//! (randomness stays in the host layer) so the crypto is pure and testable.
+
+use aes_gcm::{aead::{Aead, Payload}, Aes256Gcm, KeyInit, Nonce};
+use hkdf::Hkdf;
+use sha2::Sha256;
+
+pub const NONCE_LEN: usize = 12;
+pub const TAG_LEN: usize = 16;
+pub const KEY_LEN: usize = 32;
+
+const HKDF_UNLOCK_INFO: &[u8] = b"fd/v1/vault-unlock";
+const HKDF_AUTH_INFO: &[u8] = b"fd/v1/auth";
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Envelope {
+    pub v: u32,
+    pub alg: String,
+    pub iv: String,
+    pub ct: String,
+    pub tag: String,
+}
+
+pub fn hkdf32(ikm: &[u8], salt: &[u8], info: &[u8]) -> [u8; 32] {
+    let hk = Hkdf::<Sha256>::new(Some(salt), ikm);
+    let mut out = [0u8; 32];
+    hk.expand(info, &mut out).expect("HKDF-SHA256 output 32 bytes");
+    out
+}
+
+pub fn derive_kek(master_key: &[u8], vault_id: &str) -> [u8; 32] {
+    hkdf32(master_key, vault_id.as_bytes(), HKDF_UNLOCK_INFO)
+}
+
+pub fn derive_auth_proof(master_key: &[u8], vault_id: &str) -> String {
+    hkdf32(master_key, vault_id.as_bytes(), HKDF_AUTH_INFO)
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
+}
+
+fn b64_encode(bytes: &[u8]) -> String {
+    const ALPHABET: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::new();
+    for chunk in bytes.chunks(3) {
+        let b = [chunk.first().copied().unwrap_or(0), chunk.get(1).copied().unwrap_or(0), chunk.get(2).copied().unwrap_or(0)];
+        out.push(ALPHABET[(b[0] >> 2) as usize] as char);
+        out.push(ALPHABET[(((b[0] & 0x03) << 4) | (b[1] >> 4)) as usize] as char);
+        out.push(if chunk.len() > 1 { ALPHABET[(((b[1] & 0x0f) << 2) | (b[2] >> 6)) as usize] as char } else { '=' });
+        out.push(if chunk.len() > 2 { ALPHABET[(b[2] & 0x3f) as usize] as char } else { '=' });
+    }
+    out
+}
+
+fn b64_value(b: u8) -> Option<u32> {
+    match b {
+        b'A'..=b'Z' => Some((b - b'A') as u32),
+        b'a'..=b'z' => Some((b - b'a') as u32 + 26),
+        b'0'..=b'9' => Some((b - b'0') as u32 + 52),
+        b'+' => Some(62),
+        b'/' => Some(63),
+        _ => None,
+    }
+}
+
+fn b64_decode(input: &str) -> Vec<u8> {
+    let mut out = Vec::new();
+    let mut acc: u32 = 0;
+    let mut bits = 0;
+    for b in input.bytes().filter(|&b| b != b'=') {
+        let Some(v) = b64_value(b) else { return out };
+        acc = (acc << 6) | v;
+        bits += 6;
+        if bits >= 8 {
+            bits -= 8;
+            out.push(((acc >> bits) & 0xff) as u8);
+        }
+    }
+    out
+}
+
+/// Port of `sealBytes`, taking the nonce explicitly.
+pub fn seal_bytes(key: &[u8], plaintext: &[u8], aad: &str, nonce: &[u8; NONCE_LEN]) -> Result<Envelope, String> {
+    if key.len() != KEY_LEN { return Err("AES-256-GCM requires a 32-byte key".into()); }
+    let cipher = Aes256Gcm::new_from_slice(key).map_err(|e| e.to_string())?;
+    let ct_and_tag = cipher.encrypt(
+        Nonce::from_slice(nonce),
+        Payload { msg: plaintext, aad: aad.as_bytes() },
+    ).map_err(|_| "encryption failed".to_string())?;
+    let (ct, tag) = ct_and_tag.split_at(ct_and_tag.len() - TAG_LEN);
+    Ok(Envelope {
+        v: crate::crypto::CRYPTO_VERSION,
+        alg: "A256GCM".into(),
+        iv: b64_encode(nonce),
+        ct: b64_encode(ct),
+        tag: b64_encode(&tag),
+    })
+}
+
+/// Port of `openBytes`.
+pub fn open_bytes(key: &[u8], env: &Envelope, aad: &str) -> Result<Vec<u8>, String> {
+    if env.v != crate::crypto::CRYPTO_VERSION || env.alg != "A256GCM" {
+        return Err("unsupported envelope".into());
+    }
+    let iv = b64_decode(&env.iv);
+    let tag = b64_decode(&env.tag);
+    let ct = b64_decode(&env.ct);
+    if iv.len() != NONCE_LEN || tag.len() != TAG_LEN { return Err("malformed envelope".into()); }
+    let mut combined = ct;
+    combined.extend_from_slice(&tag);
+    let cipher = Aes256Gcm::new_from_slice(key).map_err(|e| e.to_string())?;
+    cipher.decrypt(
+        Nonce::from_slice(&iv),
+        Payload { msg: &combined, aad: aad.as_bytes() },
+    ).map_err(|_| "decryption failed (bad key, tag, or aad)".to_string())
+}
+
+/// Port of `sealString`.
+pub fn seal_string(key: &[u8], plaintext: &str, aad: &str, nonce: &[u8; NONCE_LEN]) -> Result<String, String> {
+    let env = seal_bytes(key, plaintext.as_bytes(), aad, nonce)?;
+    Ok(format!("{}.{}.{}.{}", crate::crypto::ENVELOPE_PREFIX, env.iv, env.ct, env.tag))
+}
+
+/// Port of `openString`.
+pub fn open_string(key: &[u8], envelope: &str, aad: &str) -> Result<String, String> {
+    let parts: Vec<&str> = envelope.split('.').collect();
+    if parts.len() != 4 || parts[0] != crate::crypto::ENVELOPE_PREFIX {
+        return Err("unsupported envelope".into());
+    }
+    let env = Envelope {
+        v: crate::crypto::CRYPTO_VERSION,
+        alg: "A256GCM".into(),
+        iv: parts[1].into(),
+        ct: parts[2].into(),
+        tag: parts[3].into(),
+    };
+    String::from_utf8(open_bytes(key, &env, aad)?).map_err(|_| "plaintext is not valid UTF-8".to_string())
+}
+
+/// Port of `wrapVek` (nonce supplied by caller).
+pub fn wrap_vek(vek: &[u8], master_key: &[u8], vault_id: &str, nonce: &[u8; NONCE_LEN]) -> Result<Envelope, String> {
+    let kek = derive_kek(master_key, vault_id);
+    seal_bytes(&kek, vek, &crate::crypto::wrap_aad(vault_id), nonce)
+}
+
+/// Port of `unwrapVek`.
+pub fn unwrap_vek(wrapped: &Envelope, master_key: &[u8], vault_id: &str) -> Result<Vec<u8>, String> {
+    let kek = derive_kek(master_key, vault_id);
+    let vek = open_bytes(&kek, wrapped, &crate::crypto::wrap_aad(vault_id))?;
+    if vek.len() != KEY_LEN { return Err("invalid VEK length".into()); }
+    Ok(vek)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const KEY: [u8; 32] = [0x42; 32];
+    const NONCE: [u8; 12] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+
+    #[test]
+    fn seal_open_roundtrip() {
+        let env = seal_bytes(&KEY, b"hello vault", "fd/v1:test", &NONCE).unwrap();
+        assert_eq!(env.v, 1);
+        assert_eq!(env.alg, "A256GCM");
+        assert_eq!(open_bytes(&KEY, &env, "fd/v1:test").unwrap(), b"hello vault");
+    }
+
+    #[test]
+    fn wrong_aad_and_tamper_fail() {
+        let env = seal_bytes(&KEY, b"secret", "aad-a", &NONCE).unwrap();
+        assert!(open_bytes(&KEY, &env, "aad-b").is_err());
+        let mut tampered = env.clone();
+        tampered.ct = "AAAAAAAAAAAAAAAA".into();
+        assert!(open_bytes(&KEY, &tampered, "aad-a").is_err());
+    }
+
+    #[test]
+    fn key_length_enforced() {
+        assert!(seal_bytes(&[0u8; 16], b"x", "a", &NONCE).is_err());
+    }
+
+    #[test]
+    fn string_envelope_roundtrip() {
+        let sealed = seal_string(&KEY, "payload", "aad", &NONCE).unwrap();
+        assert!(sealed.starts_with("FD1."));
+        assert_eq!(open_string(&KEY, &sealed, "aad").unwrap(), "payload");
+        assert!(open_string(&KEY, "not-an-envelope", "aad").is_err());
+    }
+
+    #[test]
+    fn kek_derivation_is_deterministic_and_vault_scoped() {
+        let kek_a1 = derive_kek(&KEY, "vault-a");
+        assert_eq!(kek_a1, derive_kek(&KEY, "vault-a"));
+        assert_ne!(kek_a1, derive_kek(&KEY, "vault-b"));
+        assert_eq!(derive_auth_proof(&KEY, "vault-a").len(), 64);
+    }
+
+    #[test]
+    fn wrap_unwrap_vek() {
+        let vek: Vec<u8> = (0..32).collect();
+        let wrapped = wrap_vek(&vek, &KEY, "vault-1", &NONCE).unwrap();
+        assert_eq!(unwrap_vek(&wrapped, &KEY, "vault-1").unwrap(), vek);
+        assert!(unwrap_vek(&wrapped, &KEY, "vault-2").is_err());
+    }
+}

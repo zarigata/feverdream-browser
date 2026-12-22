@@ -9,3 +9,5 @@ description = "Pure Rust security/policy core for FeverDream — no Electron, no
 url = "2"
 sha2 = "0.10"
 serde_json = "1"
+aes-gcm = "0.10"
+hkdf = "0.12"
