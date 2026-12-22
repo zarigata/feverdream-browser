@@ -15,6 +15,8 @@ export interface RustCore {
   sanitizeDownloadName(filename: string): string;
   countRules(text: string): number;
   uniqueDownloadPath(dir: string, filename: string, existing: string[], nowMs: number): string;
+  validateBundle(json: string): string;
+  mergeBundleIntoLocal(localJson: string, bundleJson: string): string;
 }
 
 let cached: RustCore | null | undefined;
