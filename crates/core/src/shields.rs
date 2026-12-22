@@ -162,6 +162,27 @@ mod tests {
     }
 
     #[test]
+    fn ad_path_segment_boundaries() {
+        assert_eq!(categorize(None, None, "||example.com/ad", "image"), ShieldCategory::Ads); // standalone word "ad" (word-boundary arm)
+        assert_eq!(categorize(None, None, "||example.com/ad/", "image"), ShieldCategory::Ads);
+        assert_eq!(categorize(None, None, "||example.com/ad1", "image"), ShieldCategory::Ads);
+        assert_eq!(categorize(None, None, "||example.com/adb1", "image"), ShieldCategory::Ads);
+        assert_eq!(categorize(None, None, "||example.com/adv-x", "image"), ShieldCategory::Ads);
+        assert_eq!(categorize(None, None, "||example.com/adv", "image"), ShieldCategory::Trackers); // /adv at end
+        assert_eq!(categorize(None, None, "||example.com/ads", "image"), ShieldCategory::Ads); // word ads
+        assert_eq!(categorize(None, None, "||example.com/adx", "image"), ShieldCategory::Trackers); // x not in [sbv]
+        assert_eq!(categorize(None, None, "||example.com/read/", "image"), ShieldCategory::Trackers); // no leading /
+    }
+
+    #[test]
+    fn metadata_partial_and_case() {
+        assert_eq!(categorize(Some("advertising"), None, "", "image"), ShieldCategory::Ads);
+        assert_eq!(categorize(None, Some("Ads"), "", "image"), ShieldCategory::Ads);
+        assert_eq!(categorize(Some("other"), None, "", "image"), ShieldCategory::Trackers);
+        assert_eq!(categorize(Some("ADVERT"), None, "", "image"), ShieldCategory::Ads);
+    }
+
+    #[test]
     fn categorization_falls_back_to_filter_text() {
         assert_eq!(categorize(None, None, "||ads.example^", "script"), ShieldCategory::Ads);
         assert_eq!(categorize(None, None, "||doubleclick.net^", "image"), ShieldCategory::Ads);
