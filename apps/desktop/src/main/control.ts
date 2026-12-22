@@ -163,7 +163,7 @@ export class ControlService implements ControlServiceContract {
       const metrics = this.buildMetrics(procs, this.collectTabInfos());
       this.last = metrics;
       try {
-        this.onMetrics?.(metrics);
+        if (!this.destroyed) this.onMetrics?.(metrics);
       } catch {
         /* ignore */
       }
