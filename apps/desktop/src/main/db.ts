@@ -164,6 +164,10 @@ function openDb(dbPath: string): OpenedDb {
   const setup = (): DatabaseSync => {
     const raw = new DatabaseSync(dbPath);
     try {
+      // A valid header with damaged pages opens fine and only fails on later
+      // queries, forever; check before anything writes to it.
+      const check = raw.prepare('PRAGMA quick_check(1)').get() as { quick_check?: string } | undefined;
+      if (check?.quick_check !== 'ok') throw new Error(`database disk image is malformed (quick_check: ${check?.quick_check ?? 'no result'})`);
       raw.exec('PRAGMA journal_mode = WAL;');
       raw.exec('PRAGMA synchronous = NORMAL;');
       raw.exec('PRAGMA busy_timeout = 3000;');
