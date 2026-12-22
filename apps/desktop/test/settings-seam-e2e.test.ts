@@ -11,7 +11,7 @@ describe('SettingsService integration seam', () => {
     fs.writeFileSync(file, '{not json');
     const svc = new SettingsServiceImpl(file);
     expect(svc.get().themeId).toBe('midnight-studio');
-    expect(fs.readdirSync(dir)).toEqual(['settings.json']);
+    expect(fs.readdirSync(dir).sort()).toEqual(['settings.json', 'settings.json.corrupt']);
     const seen: string[] = [];
     svc.subscribe((next) => seen.push(next.density));
     const result = svc.set({ density: 'spacious', sidebarWidth: 999, themeId: 'gx-neon', homepage: 'file:///etc/passwd' });
@@ -21,7 +21,7 @@ describe('SettingsService integration seam', () => {
     expect(result.homepage).toBe('feverdream://newtab');
     expect(seen).toEqual(['spacious']);
     expect(JSON.parse(fs.readFileSync(file, 'utf8')).density).toBe('spacious');
-    expect(fs.readdirSync(dir)).toEqual(['settings.json']);
+    expect(fs.readdirSync(dir).sort()).toEqual(['settings.json', 'settings.json.corrupt']);
   });
   it('sequence: set A then B, and B then A, converge to the same state', () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fd-setseq-'));

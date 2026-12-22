@@ -31,7 +31,7 @@ export class StateFile<T extends object> {
     } catch { /* directory may not exist yet */ }
     try {
       if (fs.existsSync(this.filePath)) {
-        const raw = JSON.parse(fs.readFileSync(this.filePath, 'utf8')) as unknown;
+        const raw = JSON.parse(fs.readFileSync(this.filePath, 'utf8').replace(/^\uFEFF/, '')) as unknown;
         // Non-object saves (array/scalar from a corrupt or hostile write) must
         // never spread into state — keep defaults instead.
         if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return this.value;
@@ -42,6 +42,8 @@ export class StateFile<T extends object> {
       }
     } catch (err) {
       log.warn(`failed to read ${path.basename(this.filePath)}:`, (err as Error).message);
+      // The next write replaces the file, so keep the unreadable copy for recovery.
+      try { fs.copyFileSync(this.filePath, `${this.filePath}.corrupt`); } catch { /* unreadable or not a file */ }
       this.value = { ...this.defaults };
     }
     return this.value;
@@ -67,12 +69,14 @@ export class StateFile<T extends object> {
   }
 
   private persist(): void {
+    let tmp = '';
     try {
       fs.mkdirSync(path.dirname(this.filePath), { recursive: true });
-      const tmp = `${this.filePath}.tmp-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+      tmp = `${this.filePath}.tmp-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2)}`;
       fs.writeFileSync(tmp, JSON.stringify(this.value, null, 2), 'utf8');
       fs.renameSync(tmp, this.filePath);
     } catch (err) {
+      if (tmp) try { fs.rmSync(tmp, { force: true }); } catch { /* ignore */ }
       log.error(`failed to write ${path.basename(this.filePath)}:`, (err as Error).message);
     }
   }
