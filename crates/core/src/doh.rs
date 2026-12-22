@@ -146,6 +146,32 @@ mod tests {
         assert!(!is_private_host("notlocal")); // contains 'local' but no .local suffix
         assert!(!is_private_host("LOCALHOST")); // case-sensitive: callers lowercase host first
         assert!(is_private_host("localhost"));
+        // IPv6 prefix boundaries: the TS originals (shared/doh.ts,
+        // mods.ts) use the same ^(fe80|fc00|fd00|ff) + includes(':')
+        // rules, so prefix look-alikes are classified private by design.
+        for host in ["::1", "::ffff:8.8.8.8", "fe80::1", "fe80", "fc00::1", "fd00::1", "ff02::1", "2001:db8::1"] {
+            assert!(is_private_host(host), "{host} should be private");
+        }
+        // One step below each prefix is still an IP literal (contains ':'),
+        // so private via the ':' arm.
+        for host in ["fe7f::1", "fbff::1", "feff::1"] {
+            assert!(is_private_host(host), "{host} should be private");
+        }
+        // DNS names that merely resemble the prefixes (but don't start
+        // with the exact prefix and contain no ':') are public.
+        for host in ["fe80x", "fc0x", "fd0x", "ff0x"] {
+            assert!(!is_private_host(host), "{host} should be public");
+        }
+        // Look-alike DNS names: private in the port AND in the TS regex
+        // (prefix-only match), pinned here so a future "fix" to CIDR
+        // ranges must update both sides together.
+        for host in ["fe800.example", "fc00.example", "fd00.example", "ff00.example"] {
+            assert!(is_private_host(host), "{host} prefix look-alike");
+        }
+        // Genuinely public names just past the prefixes.
+        for host in ["fe79.example", "fbff.example", "fdff.example", "fe.example", "8.8.8.8", "1.1.1.1"] {
+            assert!(!is_private_host(host), "{host} should be public");
+        }
     }
 
     #[test]
