@@ -61,8 +61,8 @@ function safePageUrl(value: unknown, fallback: string, opts: { allowEmpty?: bool
   return fallback;
 }
 
-function normalizeSettings(s: Partial<Settings>): Settings {
-  const d = DEFAULT_SETTINGS;
+function normalizeSettings(s: Partial<Settings>, fallback: Settings = DEFAULT_SETTINGS): Settings {
+  const d = fallback;
   const rawTheme = str(s.themeId, d.themeId).trim();
   const mappedTheme = LEGACY_THEMES[rawTheme] ?? (THEME_IDS.has(rawTheme) ? rawTheme : d.themeId);
   const rawAccent = typeof s.accentColor === 'string' ? s.accentColor.trim() : '';
@@ -139,10 +139,19 @@ function normalizeSettings(s: Partial<Settings>): Settings {
   };
 }
 
-/** True when `value` would be stored as-is for `key` (not replaced, clamped or reset). */
-export function acceptsSettingValue(current: Settings, key: keyof Settings, value: unknown): boolean {
-  const next = normalizeSettings({ ...current, [key]: value } as Partial<Settings>);
-  return JSON.stringify(next[key]) === JSON.stringify(value);
+/**
+ * The stored form of `value` for `key` (legacy ids mapped, URLs trimmed, numbers
+ * clamped), or `undefined` when the value is rejected and would only be replaced by
+ * a fallback/empty value. Rejection is detected by normalizing against two different
+ * fallbacks: a valid input decides the result on its own.
+ */
+export function syncedSettingValue<K extends keyof Settings>(current: Settings, key: K, value: unknown): Settings[K] | undefined {
+  const merged = { ...current, [key]: value } as Partial<Settings>;
+  const withCurrent = normalizeSettings(merged, current)[key];
+  if (JSON.stringify(withCurrent) !== JSON.stringify(normalizeSettings(merged, DEFAULT_SETTINGS)[key])) return undefined;
+  const emptied = withCurrent === '' || withCurrent === null;
+  const rawEmpty = value === null || (typeof value === 'string' && value.trim() === '');
+  return emptied && !rawEmpty ? undefined : withCurrent;
 }
 
 /** The subset of settings Chromium needs before app ready (DoH, resolver rules, theme). */

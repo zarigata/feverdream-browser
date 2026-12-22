@@ -35,6 +35,28 @@ const VALID: Record<keyof typeof LOCAL, unknown[]> = {
 const INVALID: unknown[] = ['bad', null, {}, [], 'javascript:alert(1)', 9999, -1, true];
 
 describe('incoming synced settings: an invalid remote field never resets the local choice (seed 95)', () => {
+  it('valid non-canonical forms still apply: legacy theme ids, DoH ids, padded URLs, clamped numbers (variation 97)', () => {
+    const cases: [Record<string, unknown>, string, unknown][] = [
+      [{ themeId: 'midnight' }, 'themeId', 'midnight-studio'],
+      [{ themeId: 'paper-light' }, 'themeId', 'paper-editorial'],
+      [{ dohProvider: 'cloudflare' }, 'dohProvider', 'https://cloudflare-dns.com/dns-query'],
+      [{ homepage: ' https://new.example/ ' }, 'homepage', 'https://new.example/'],
+      [{ accentColor: ' #445566 ' }, 'accentColor', '#445566'],
+      [{ soundVolume: 1.0000001 }, 'soundVolume', 1],
+      [{ autoSleepMinutes: 15.6 }, 'autoSleepMinutes', 15],
+      [{ accentColor: 'not-a-colour' }, 'accentColor', '#112233'],
+      [{ accentColor: '' }, 'accentColor', ''],
+      [{ activeModId: 42 }, 'activeModId', 'my-mod'],
+      [{ activeModId: null }, 'activeModId', null],
+    ];
+    for (const [payload, key, want] of cases) {
+      const settings = settingsService();
+      settings.set({ ...LOCAL, themeId: 'paper-editorial', dohProvider: 'https://dns.quad9.net/dns-query', accentColor: '#112233', activeModId: 'my-mod' } as never);
+      applyViaSync(settings, payload);
+      expect((settings.get() as unknown as Record<string, unknown>)[key], JSON.stringify(payload)).toEqual(want);
+    }
+  });
+
   it('one-key damage: {homepage: {}} keeps the local homepage', () => {
     const settings = settingsService();
     settings.set({ ...LOCAL } as never);
@@ -60,8 +82,10 @@ describe('incoming synced settings: an invalid remote field never resets the loc
         } else {
           const v = INVALID[Math.floor(rnd() * INVALID.length)];
           payload[k] = v;
-          // A value that happens to be valid for this key (e.g. `true` for a boolean) is applied.
-          if ((k === 'showBookmarksBar' && typeof v === 'boolean')) expected[k] = v;
+          // A value that happens to be valid for this key is applied: a boolean for a
+          // boolean field, and a finite number for soundVolume (clamped to [0, 1], as set() does).
+          if (k === 'showBookmarksBar' && typeof v === 'boolean') expected[k] = v;
+          if (k === 'soundVolume' && typeof v === 'number' && Number.isFinite(v)) expected[k] = Math.min(1, Math.max(0, v));
         }
       }
       applyViaSync(settings, payload);
