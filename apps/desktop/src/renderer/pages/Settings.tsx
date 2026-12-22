@@ -482,7 +482,7 @@ function LocalDnsCard({ s, update }: { s: Settings; update: (p: Partial<Settings
               </div>
             )}
             {parsed.errors.slice(0, 5).map((e) => (
-              <div key={`${e.line}-${e.reason}`} className="faint" style={{ fontSize: 12, color: 'var(--fd-bad)' }}>
+              <div key={`${e.line}-${e.reason}`} className="faint" style={{ fontSize: 12, color: 'var(--fd-bad)', overflowWrap: 'anywhere' }}>
                 Line {e.line}: {e.reason}
               </div>
             ))}
