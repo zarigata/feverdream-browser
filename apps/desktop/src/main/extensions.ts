@@ -77,10 +77,13 @@ export class ExtensionsService {
   async init(): Promise<void> {
     fs.mkdirSync(this.dir, { recursive: true });
     this.reapStaging();
-    // Drop index entries whose files vanished (manual deletion, crash mid-install).
-    const present = this.state.get().extensions.filter((e) => this.readManifest(e.id) !== null);
-    if (present.length !== this.state.get().extensions.length) this.state.set({ version: 1, extensions: present });
-    for (const e of present) if (e.enabled) await this.load(e.id);
+    // Drop index entries whose folder vanished (manual deletion). An unreadable
+    // manifest may be transient (filesystem hiccup), so those entries stay
+    // indexed but are skipped until the manifest reads again.
+    const all = this.state.get().extensions;
+    const present = all.filter((e) => fs.existsSync(path.join(this.dir, e.id)));
+    if (present.length !== all.length) this.state.set({ version: 1, extensions: present });
+    for (const e of present) if (e.enabled && this.readManifest(e.id) !== null) await this.load(e.id);
   }
 
   list(): InstalledExtension[] {
