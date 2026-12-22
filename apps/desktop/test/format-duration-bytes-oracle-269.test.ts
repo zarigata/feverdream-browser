@@ -40,6 +40,6 @@ describe('formatDuration / formatBytes oracle 269', () => {
   it('formatBytes monotonic: value grows with bytes across thresholds', () => {
     const vals = [1, 1023, 1024, 1048575, 1048576, 1073741824];
     const out = vals.map(formatBytes);
-    expect(out).toEqual(['1 B', '1023 B', '1.0 KB', '1024.0 KB', '1.0 MB', '1.0 GB']);
+    expect(out).toEqual(['1 B', '1023 B', '1.0 KB', '1.0 MB', '1.0 MB', '1.0 GB']);
   });
 });

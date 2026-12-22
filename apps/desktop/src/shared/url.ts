@@ -317,8 +317,14 @@ export function safeDecodeURI(s: string): string {
 export function formatBytes(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes <= 0) return '0 B';
   const units = ['B', 'KB', 'MB', 'GB', 'TB'];
-  const i = Math.min(units.length - 1, Math.floor(Math.log(bytes) / Math.log(1024)));
-  return `${(bytes / 1024 ** i).toFixed(i === 0 ? 0 : 1)} ${units[i]}`;
+  let i = 0;
+  let value = bytes;
+  // Pick the unit after rounding so 1048575 shows "1.0 MB", not "1024.0 KB".
+  while (i < units.length - 1 && Number(value.toFixed(i === 0 ? 0 : 1)) >= 1024) {
+    value /= 1024;
+    i++;
+  }
+  return `${value.toFixed(i === 0 ? 0 : 1)} ${units[i]}`;
 }
 
 export function formatDuration(seconds: number): string {

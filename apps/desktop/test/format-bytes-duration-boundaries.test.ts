@@ -12,10 +12,10 @@ describe('formatBytes (-1, 0, +1 at unit boundaries)', () => {
     expect(formatBytes(1)).toBe('1 B');
     expect(formatBytes(1023)).toBe('1023 B');
   });
-  it('KB boundary: 1024 -> 1.0 KB, 1536 -> 1.5 KB, 1048575 -> 1024.0 KB', () => {
+  it('KB boundary: 1024 -> 1.0 KB, 1536 -> 1.5 KB, 1048575 -> 1.0 MB', () => {
     expect(formatBytes(1024)).toBe('1.0 KB');
     expect(formatBytes(1536)).toBe('1.5 KB');
-    expect(formatBytes(1048575)).toBe('1024.0 KB');
+    expect(formatBytes(1048575)).toBe('1.0 MB');
   });
   it('MB/GB/TB boundaries', () => {
     expect(formatBytes(1048576)).toBe('1.0 MB');
