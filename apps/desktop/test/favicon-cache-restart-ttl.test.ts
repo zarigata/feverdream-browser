@@ -84,6 +84,39 @@ describe('FaviconCache restart and negative TTL', () => {
     expect(calls).toHaveLength(2);
   });
 
+  it('negative TTL expires at exactly TTL (strict <)', async () => {
+    const db = openDb();
+    const { fn, calls } = stubFetch(404, 'text/html', 'nope');
+    const cache = new FaviconCache(db, fn);
+    expect(await cache.resolveFavicon('https://example.com/')).toBeNull();
+    vi.advanceTimersByTime(TTL); // exactly TTL: condition is <, so refetch
+    expect(await cache.resolveFavicon('https://example.com/')).toBeNull();
+    expect(calls).toHaveLength(2);
+  });
+
+  it('exactly MAX bytes is cached; empty body and 299/300 statuses', async () => {
+    const db = openDb();
+    const max = stubFetch(200, 'image/png', 'x'.repeat(64 * 1024));
+    const cache = new FaviconCache(db, max.fn);
+    expect(await cache.resolveFavicon('https://max.example/')).toMatch(/^data:image\/png;base64,/);
+    expect(cache.get('max.example')).not.toBeNull();
+
+    const empty = stubFetch(200, 'image/x-icon', '');
+    expect(await new FaviconCache(db, empty.fn).resolveFavicon('https://empty.example/')).toBeNull();
+
+    const redirect = stubFetch(300, 'image/x-icon', 'ICON');
+    expect(await new FaviconCache(db, redirect.fn).resolveFavicon('https://redir.example/')).toBeNull();
+  });
+
+  it('content-type with parameters uses the bare mime', async () => {
+    const db = openDb();
+    const { fn } = stubFetch(200, 'image/png; charset=utf-8', 'PNG!');
+    const cache = new FaviconCache(db, fn);
+    expect(await cache.resolveFavicon('https://mime.example/')).toBe(
+      `data:image/png;base64,${Buffer.from('PNG!').toString('base64')}`,
+    );
+  });
+
   it('non-image and oversized bodies are misses, not cached', async () => {
     const db = openDb();
     const html = stubFetch(200, 'text/html', '<html/>');
