@@ -154,6 +154,12 @@ export function computeEngineKey(cacheDir: string, lists: FilterList[]): string 
 export function persistFilterLists(cacheDir: string, lists: FilterList[]): void {
   try {
     fs.mkdirSync(cacheDir, { recursive: true });
+    // Reap orphaned tmp files from interrupted writes (StateFile parity).
+    for (const entry of fs.readdirSync(cacheDir)) {
+      if (entry.startsWith('filters.json.tmp-')) {
+        try { fs.rmSync(path.join(cacheDir, entry), { force: true }); } catch { /* ignore */ }
+      }
+    }
     const file = path.join(cacheDir, 'filters.json');
     const tmp = `${file}.tmp-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2)}`;
     fs.writeFileSync(tmp, JSON.stringify(lists, null, 2), 'utf8');
