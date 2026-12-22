@@ -47,6 +47,7 @@ export const IPC = {
   appUpdateStatus: 'app:update-status',
   appNotification: 'app:notification',
   appNotificationDismiss: 'app:notification-dismiss',
+  appNotificationsPending: 'app:notifications-pending',
   // windows
   windowCreate: 'window:create',
   windowClose: 'window:close',
@@ -350,6 +351,8 @@ export interface FeverDreamAPI {
     onUpdateStatus(cb: (status: UpdateStatus) => void): Unsubscribe;
     onNotification(cb: (n: AppNotification) => void): Unsubscribe;
     dismissNotification(id: string): Promise<void>;
+    /** Notices raised before the chrome UI could listen (e.g. a quarantined database). */
+    pendingNotifications(): Promise<AppNotification[]>;
   };
   window: {
     create(opts?: { private?: boolean; url?: string }): Promise<string>;

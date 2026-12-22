@@ -86,6 +86,7 @@ const api = {
     onUpdateStatus: (cb: (s: UpdateStatus) => void) => on<[UpdateStatus]>(IPC.appUpdateStatus, cb),
     onNotification: (cb: (n: AppNotification) => void) => on<[AppNotification]>(IPC.appNotification, cb),
     dismissNotification: (id: string) => invoke<void>(IPC.appNotificationDismiss, id),
+    pendingNotifications: () => invoke<AppNotification[]>(IPC.appNotificationsPending),
   },
   window: {
     create: (opts?: { private?: boolean; url?: string }) => invoke<string>(IPC.windowCreate, opts),

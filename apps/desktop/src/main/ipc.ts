@@ -135,6 +135,20 @@ export function registerIpcHandlers(deps: IpcDeps): void {
   });
   handle(IPC.appInstallUpdate, () => deps.installUpdate?.());
   handle(IPC.appNotificationDismiss, () => undefined);
+  let startupNoticesTaken = false;
+  handle(IPC.appNotificationsPending, (): AppNotification[] => {
+    if (startupNoticesTaken) return [];
+    startupNoticesTaken = true;
+    const backup = ctx.db.quarantinedBackup;
+    if (!backup) return [];
+    return [{
+      id: 'db-quarantined',
+      level: 'warning',
+      title: 'Your browsing data could not be read and was reset',
+      message: `The damaged file was kept as ${path.basename(backup)} in your profile folder.`,
+      createdAt: Date.now(),
+    }];
+  });
 
   /* ------------------------------ window -------------------------------- */
   handle(IPC.windowCreate, async (_e, opts?: { private?: boolean; url?: string }) => ok(await windows.create(opts ?? {})));

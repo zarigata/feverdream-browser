@@ -88,9 +88,11 @@ export function ChromeApp() {
   }, [pushToast]);
 
   useEffect(() => {
-    return fd.app.onNotification((n: AppNotification) => {
+    const show = (n: AppNotification) =>
       pushToast({ kind: n.level === 'error' ? 'error' : n.level === 'success' ? 'success' : 'info', text: n.message ? `${n.title} — ${n.message}` : n.title });
-    });
+    const off = fd.app.onNotification(show);
+    void fd.app.pendingNotifications?.().then((list) => list.forEach(show), () => undefined);
+    return off;
   }, [pushToast]);
 
   useEffect(() => {
