@@ -3,7 +3,8 @@
 // No top-level Electron import so the service runs in plain Node tests.
 import fs from 'node:fs';
 import path from 'node:path';
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
+import { rustCore } from './rust-core';
 import {
   createRecoverySlot,
   createVaultBootstrap,
@@ -1093,14 +1094,37 @@ export class VaultServiceImpl implements VaultServiceContract {
   /** Seal a plain string (used for snapshot-style records such as open tabs). */
   sealStringForSync(collection: string, recordId: string, value: string, version: number): string | null {
     if (!this.unlocked || !this.vek) return null;
-    return sealString(this.vek, value, recordAad(collection, recordId, 'entry', version));
+    const aad = recordAad(collection, recordId, 'entry', version);
+    const core = rustCore();
+    if (core) {
+      try {
+        return core.sealString(
+          this.vek.toString('hex'),
+          value,
+          aad,
+          randomBytes(12).toString('hex'),
+        );
+      } catch (err) {
+        console.warn('[vault] rust seal failed, falling back to TS:', (err as Error).message);
+      }
+    }
+    return sealString(this.vek, value, aad);
   }
 
   /** Decrypt a string sealed by sealStringForSync. */
   openStringForSync(collection: string, recordId: string, ciphertext: string, version: number): string | null {
     if (!this.unlocked || !this.vek || !ciphertext) return null;
+    const aad = recordAad(collection, recordId, 'entry', version);
+    const core = rustCore();
+    if (core) {
+      try {
+        return core.openString(this.vek.toString('hex'), ciphertext, aad);
+      } catch (err) {
+        console.warn('[vault] rust open failed, falling back to TS:', (err as Error).message);
+      }
+    }
     try {
-      return openString(this.vek, ciphertext, recordAad(collection, recordId, 'entry', version));
+      return openString(this.vek, ciphertext, aad);
     } catch {
       return null;
     }
