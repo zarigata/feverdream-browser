@@ -1,6 +1,6 @@
 {
   "name": "@feverdream/crypto",
-  "version": "0.2.317",
+  "version": "0.2.318",
   "private": true,
   "type": "module",
   "main": "./src/index.ts",
