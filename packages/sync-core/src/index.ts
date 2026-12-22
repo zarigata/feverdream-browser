@@ -203,8 +203,21 @@ function conflictCopy(loser: SyncRecord): SyncRecord {
 
 function mergeSameKey(a: SyncRecord, b: SyncRecord): { primary: SyncRecord; extras: SyncRecord[] } {
   const rel = compareClocks(a.clock, b.clock);
-  if (rel === 'after') return { primary: a, extras: [] };
-  if (rel === 'before') return { primary: b, extras: [] };
+  if (rel === 'after' || rel === 'before') {
+    const [winner, loser] = rel === 'after' ? [a, b] : [b, a];
+    // A dominating password from another device must not silently drop the
+    // dominated password: insertion order would otherwise decide whether the
+    // loser survives (e.g. two local rows for one key collapse before the
+    // remote row ever conflicts). Same-device supersession stays silent.
+    if (winner.collection === 'passwords' && !winner.deleted && !loser.deleted) {
+      const wLatest = latestDeviceEntry(winner.clock);
+      const lLatest = latestDeviceEntry(loser.clock);
+      if (wLatest.deviceId !== lLatest.deviceId) {
+        return { primary: winner, extras: [conflictCopy(loser)] };
+      }
+    }
+    return { primary: winner, extras: [] };
+  }
   if (rel === 'equal') return { primary: compareWinner(a, b) >= 0 ? a : b, extras: [] };
 
   // Concurrent writes.
@@ -227,25 +240,57 @@ function mergeSameKey(a: SyncRecord, b: SyncRecord): { primary: SyncRecord; extr
  * - Deleted records (tombstones) are never dropped here.
  */
 export function mergeBundles(local: SyncRecord[], remote: SyncRecord[]): SyncRecord[] {
-  const map = new Map<string, SyncRecord>();
-
-  const add = (record: SyncRecord, depth: number): void => {
-    const key = recordKey(record);
-    const existing = map.get(key);
-    if (!existing) {
-      map.set(key, record);
-      return;
+  // Group first, then reduce each key: folding in insertion order would let
+  // an intra-bundle duplicate collapse before a cross-bundle conflict is
+  // seen, making the result depend on argument order.
+  const groups = new Map<string, SyncRecord[]>();
+  for (const r of [...local, ...remote]) {
+    const key = recordKey(r);
+    const group = groups.get(key);
+    if (group) group.push(r);
+    else groups.set(key, [r]);
+  }
+  const out: SyncRecord[] = [];
+  // Conflict copies already present as their own keys (from a previous
+  // merge result) must not be re-emitted when their source key re-conflicts.
+  const existingConflicts = new Set(
+    [...groups.keys()].filter((key) => key.includes('-conflict-')),
+  );
+  for (const group of groups.values()) {
+    // Pick the deterministic winner first: clock dominance wins outright;
+    // equal or concurrent clocks fall back to the last-writer-wins tie-break.
+    // Every other non-deleted password that is not the winner and does not
+    // come from the winner's device is preserved as a conflict copy.
+    // Same-device supersession stays silent.
+    const winner = group.reduce((best, r) => {
+      const rel = compareClocks(r.clock, best.clock);
+      if (rel === 'after') return r;
+      if (rel === 'before') return best;
+      return compareWinner(r, best) > 0 ? r : best;
+    }, group[0]!);
+    out.push(winner);
+    if (winner.collection === 'passwords' && !winner.deleted) {
+      const wLatest = latestDeviceEntry(winner.clock);
+      for (const r of group) {
+        if (r === winner || r.deleted) continue;
+        // Any non-winner password from a different device is preserved, even
+        // if a third record dominates both: dropping it here would make the
+        // result depend on merge grouping (associativity). Records already
+        // carrying a conflict suffix are already preserved — re-copying them
+        // would duplicate the row.
+        if (r.recordId.includes('-conflict-')) continue;
+        if (latestDeviceEntry(r.clock).deviceId !== wLatest.deviceId) {
+          const copy = conflictCopy(r);
+          // An identical conflict copy may already exist as its own key
+          // (re-merge of a previous merge result): do not emit it twice.
+          if (!existingConflicts.has(recordKey(copy))) {
+            out.push(copy);
+          }
+        }
+      }
     }
-    const { primary, extras } = mergeSameKey(existing, record);
-    map.set(key, primary);
-    if (depth < 16) {
-      for (const extra of extras) add(extra, depth + 1);
-    }
-  };
-
-  for (const r of local) add(r, 0);
-  for (const r of remote) add(r, 0);
-  return sortRecords([...map.values()]);
+  }
+  return sortRecords(out);
 }
 
 /**

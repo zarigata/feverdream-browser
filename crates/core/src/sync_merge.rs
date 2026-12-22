@@ -103,25 +103,53 @@ fn merge_same_key(a: &SyncRecord, b: &SyncRecord) -> (SyncRecord, Vec<SyncRecord
     }
 }
 
-/// Port of `mergeBundles`. Conflict extras re-enter the merge at depth+1
-/// (capped at 16), exactly like the TS implementation.
+/// Port of `mergeBundles`. Groups records by key first, then reduces each
+/// group: folding in insertion order would let an intra-bundle duplicate
+/// collapse before a cross-bundle conflict is seen, making the result
+/// depend on argument order (see TS fix).
 pub fn merge_bundles(local: &[SyncRecord], remote: &[SyncRecord]) -> Vec<SyncRecord> {
-    let mut map: HashMap<String, SyncRecord> = HashMap::new();
-    fn add(map: &mut HashMap<String, SyncRecord>, record: SyncRecord, depth: usize) {
-        let key = record_key(&record);
-        let Some(existing) = map.get(&key).cloned() else {
-            map.insert(key, record);
-            return;
-        };
-        let (primary, extras) = merge_same_key(&existing, &record);
-        map.insert(key, primary);
-        if depth < 16 {
-            for extra in extras { add(map, extra, depth + 1); }
+    let mut groups: HashMap<String, Vec<SyncRecord>> = HashMap::new();
+    for r in local.iter().chain(remote.iter()) {
+        groups.entry(record_key(r)).or_default().push(r.clone());
+    }
+    // Conflict copies already present as their own keys must not be
+    // re-emitted when their source key re-conflicts.
+    let existing_conflicts: std::collections::HashSet<String> = groups
+        .keys()
+        .filter(|key| key.contains("-conflict-"))
+        .cloned()
+        .collect();
+    let mut out: Vec<SyncRecord> = Vec::new();
+    for group in groups.into_values() {
+        // Clock dominance wins outright; equal/concurrent clocks fall back
+        // to the last-writer-wins tie-break.
+        let mut winner = group[0].clone();
+        for r in &group[1..] {
+            match compare_clocks(&r.clock, &winner.clock) {
+                ClockRelation::After => winner = r.clone(),
+                ClockRelation::Before => {}
+                _ => {
+                    if compare_winner(r, &winner) > 0 { winner = r.clone(); }
+                }
+            }
+        }
+        out.push(winner.clone());
+        if winner.collection == "passwords" && !winner.deleted {
+            let w_latest = latest_device_entry(&winner.clock);
+            for r in &group {
+                if r == &winner || r.deleted || r.record_id.contains("-conflict-") {
+                    continue;
+                }
+                if latest_device_entry(&r.clock).0 != w_latest.0 {
+                    let copy = conflict_copy(r);
+                    if !existing_conflicts.contains(&record_key(&copy)) {
+                        out.push(copy);
+                    }
+                }
+            }
         }
     }
-    for r in local { add(&mut map, r.clone(), 0); }
-    for r in remote { add(&mut map, r.clone(), 0); }
-    sort_records(map.into_values().collect())
+    sort_records(out)
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -493,6 +521,22 @@ mod tests {
     }
 
     #[test]
+    fn duplicate_key_commutativity_preserves_cross_device_loser() {
+        // Two local rows for one key collapse internally before the remote
+        // row arrives; the cross-device loser must still be preserved as a
+        // conflict copy regardless of argument order.
+        let a = vec![
+            rec("passwords", "r1", 100, false, &[("dev-a", 1)]),
+            rec("passwords", "r1", 1100, false, &[("dev-a", 11)]),
+        ];
+        let b = vec![rec("passwords", "r1", 100, false, &[("dev-b", 1)])];
+        let ab = merge_bundles(&a, &b);
+        let ba = merge_bundles(&b, &a);
+        assert_eq!(ab, ba);
+        assert_eq!(ab.len(), 2);
+        assert!(ab.iter().any(|r| r.record_id == "r1-conflict-dev-b-1"));
+    }
+
     fn seeded_concurrent_merges_are_commutative_and_idempotent() {
         // Deterministic LCG (seed 42) generating concurrent edits on two devices.
         let mut state: u64 = 42;
