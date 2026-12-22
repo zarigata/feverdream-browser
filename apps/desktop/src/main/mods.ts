@@ -407,9 +407,21 @@ export class ModsService implements ModsServiceContract {
     try {
       this.ensureDirs();
       const file = this.indexPath();
-      if (!fs.existsSync(file)) return;
-      const raw = JSON.parse(fs.readFileSync(file, 'utf8')) as Partial<ModsIndex> | StoredMod[];
-      const list = Array.isArray(raw) ? raw : Array.isArray(raw?.mods) ? raw.mods : [];
+      let raw: Partial<ModsIndex> | StoredMod[] | null = null;
+      try {
+        raw = JSON.parse(fs.readFileSync(file, 'utf8')) as Partial<ModsIndex> | StoredMod[];
+      } catch {
+        raw = null;
+      }
+      if (!raw || (!Array.isArray(raw) && !Array.isArray(raw.mods))) {
+        // Missing or unreadable index (e.g. a crash mid-write): the extracted mod
+        // dirs are still the source of truth, so rebuild instead of forgetting them
+        // and letting the next save make the loss permanent.
+        this.index = this.rebuildIndexFromDirs();
+        if (this.index.length > 0) this.saveIndex();
+        return;
+      }
+      const list = Array.isArray(raw) ? raw : (raw.mods as StoredMod[]);
       this.index = list.filter(
         (m): m is StoredMod =>
           !!m && typeof m === 'object' && !!m.manifest && typeof m.manifest.id === 'string' && ID_RE.test(m.manifest.id),
@@ -427,6 +439,34 @@ export class ModsService implements ModsServiceContract {
     } catch {
       this.index = [];
     }
+  }
+
+  private rebuildIndexFromDirs(): StoredMod[] {
+    const out: StoredMod[] = [];
+    for (const name of fs.readdirSync(this.modsDir).sort()) {
+      if (name === 'tmp' || !ID_RE.test(name)) continue;
+      try {
+        const dir = path.join(this.modsDir, name);
+        if (!fs.statSync(dir).isDirectory()) continue;
+        const validated = validateManifest(JSON.parse(fs.readFileSync(path.join(dir, 'manifest.json'), 'utf8')));
+        if (!validated.ok || validated.manifest.id !== name) continue;
+        let sizeBytes = 0;
+        for (const rel of fs.readdirSync(dir, { recursive: true }) as string[]) {
+          const st = fs.statSync(path.join(dir, rel));
+          if (st.isFile()) sizeBytes += st.size;
+        }
+        out.push({
+          manifest: validated.manifest,
+          enabled: true,
+          installedAt: Math.round(fs.statSync(dir).mtimeMs),
+          source: 'file',
+          sizeBytes,
+        });
+      } catch {
+        /* skip dirs without a readable, valid manifest */
+      }
+    }
+    return out;
   }
 
   private saveIndex(): void {
