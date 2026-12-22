@@ -403,6 +403,30 @@ mod tests {
     }
 
     #[test]
+    fn escape_decode_roundtrip_seed293() {
+        // LCG seed 293 over alphabet incl. specials; decode(escape(x)) == x
+        // because escape encodes every & first, so decode sees one pass.
+        let mut state: u64 = 293;
+        let mut next = move || {
+            state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            ((state >> 33) as u32 % 9) as usize
+        };
+        let alpha = ['a', 'B', ' ', '&', '<', '>', '"', '\'', '/'];
+        for _ in 0..40 {
+            let len = next() % 12;
+            let s: String = (0..len).map(|_| alpha[next() % 9]).collect();
+            assert_eq!(decode_entities(&escape_html(&s)), s, "roundtrip {s:?}");
+            // escape is injective on single chars
+            for c in alpha {
+                assert_eq!(decode_entities(&escape_html(&c.to_string())), c.to_string());
+            }
+        }
+        // Pre-escaped input double-escapes (escape does not skip entities).
+        assert_eq!(escape_html("&lt;"), "&amp;lt;");
+        assert_eq!(decode_entities(escape_html("&lt;").as_str()), "&lt;");
+    }
+
+    #[test]
     fn slugs_and_html() {
         assert_eq!(slugify("  Hello World!  "), "hello-world");
         assert_eq!(slugify("---"), "app");
