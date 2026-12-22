@@ -16,7 +16,9 @@ export function placePopup(anchor: Anchor, size: { w: number; h: number }, origi
   let x = Math.round(origin.x + anchor.x + anchor.width - w);
   let y = Math.round(origin.y + anchor.y + anchor.height + 4);
   x = Math.min(Math.max(x, work.x), work.x + work.width - w);
-  if (y + h > work.y + work.height) y = Math.max(work.y, Math.round(origin.y + anchor.y - h - 4));
+  if (y + h > work.y + work.height) y = Math.round(origin.y + anchor.y - h - 4);
+  // The anchor itself may be off screen (window dragged past the work area).
+  y = Math.min(Math.max(y, work.y), work.y + work.height - h);
   return { x, y, width: w, height: h };
 }
 
