@@ -78,6 +78,31 @@ describe('SettingsService restart / corrupt / defaults', () => {
     expect(svc.set({ autoSleepMinutes: 1440.9 }).autoSleepMinutes).toBe(1440);
   });
 
+  it('seeded: split patches converge with the combined patch', () => {
+    // Fixed-seed LCG (99) picks values for a set of keys; applying the
+    // patch in two halves must yield the same settings as one combined set.
+    let state = 99n;
+    const next = (): number => {
+      state = (state * 6364136223846793005n + 1442695040888963407n) & ((1n << 64n) - 1n);
+      return Number(state >> 33n) % 1000;
+    };
+    const themes = ['midnight-studio', 'solarized-dark', 'nord-frost', 'bogus-theme'];
+    const patch: Record<string, unknown> = {
+      sidebarWidth: next() % 200,
+      soundVolume: next() % 300 / 100,
+      autoSleepMinutes: next() % 2000 - 100,
+      themeId: themes[next() % themes.length]!,
+      homepage: 'https://example.com/',
+      newTabUrl: 'feverdream://settings',
+      customCss: 'x'.repeat(next() % 200),
+    };
+    const combined = new SettingsServiceImpl(freshPath()).set(patch as never);
+    const split = new SettingsServiceImpl(freshPath());
+    split.set(Object.fromEntries(Object.entries(patch).slice(0, 3)) as never);
+    const halves = split.set(Object.fromEntries(Object.entries(patch).slice(3)) as never);
+    expect(halves).toEqual(combined);
+  });
+
   it('reset() restores defaults and persists them', () => {
     const p = freshPath();
     const svc = new SettingsServiceImpl(p);
