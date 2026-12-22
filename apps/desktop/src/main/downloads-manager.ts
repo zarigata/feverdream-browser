@@ -18,6 +18,7 @@ interface ActiveDownload {
   record: DownloadItem;
   savePath: string;
   lastNotify: number;
+  removed?: boolean;
 }
 
 export class DownloadManager {
@@ -91,6 +92,7 @@ export class DownloadManager {
     this.broadcastAll();
 
     item.on('updated', (_e, state) => {
+      if (active.removed) return;
       const pausedNow = item.isPaused();
       const newState: DownloadItem['state'] = state === 'interrupted' ? 'interrupted' : pausedNow ? 'paused' : 'progressing';
       // State transitions (pause/resume/interrupt) must never be dropped by the
@@ -110,6 +112,10 @@ export class DownloadManager {
     });
 
     item.once('done', (_e, state) => {
+      if (active.removed) {
+        this.active.delete(id);
+        return;
+      }
       active.record.receivedBytes = item.getReceivedBytes();
       active.record.endTime = Date.now();
       active.record.paused = false;
@@ -252,6 +258,9 @@ export class DownloadManager {
   }
 
   remove(id: string): void {
+    // Electron reports the cancel through a later `done`; it must not re-insert the row.
+    const a = this.active.get(id);
+    if (a) a.removed = true;
     this.cancel(id);
     this.ctx.downloads.remove(id);
     this.broadcastAll();
