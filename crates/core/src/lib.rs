@@ -18,6 +18,7 @@ pub mod filters;
 pub mod scoring;
 pub mod settings;
 pub mod sync_clock;
+pub mod sync_merge;
 pub mod shields;
 
 pub const EXTERNAL_PROTOCOLS: &[&str] = &[
