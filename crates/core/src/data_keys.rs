@@ -8,9 +8,12 @@ pub fn canonical_url_key(raw: &str) -> Option<String> {
     let u = url::Url::parse(raw.trim()).ok()?;
     if u.scheme() != "http" && u.scheme() != "https" { return None; }
     let host = u.host_str().unwrap_or_default().to_ascii_lowercase();
+    // Url::port() is None for the scheme's default port and Some(p) otherwise,
+    // so `:443` on http and `:80` on https are preserved (matching WHATWG
+    // `u.host` in the TS fallback), while true defaults are dropped.
     let port = match u.port() {
-        Some(p) if p != 80 && p != 443 => format!(":{p}"),
-        _ => String::new(),
+        Some(p) => format!(":{p}"),
+        None => String::new(),
     };
     let mut out = format!("{}://{host}{port}{}", u.scheme(), u.path());
     if let Some(q) = u.query() { out.push('?'); out.push_str(q); }
@@ -82,7 +85,7 @@ pub fn decode_entities(s: &str) -> String {
     while let Some(amp) = rest.find('&') {
         out.push_str(&rest[..amp]);
         let tail = &rest[amp + 1..];
-        let Some(semi) = tail.find(';') else { out.push_str(&rest[amp..]); break };
+        let Some(semi) = tail.find(';') else { rest = &rest[amp..]; break };
         let entity = &tail[..semi];
         match decode_entity(entity) {
             Some(decoded) => { out.push_str(&decoded); rest = &tail[semi + 1..]; }
@@ -132,6 +135,33 @@ mod tests {
         assert!(!is_recordable_url(""));
         assert_eq!(clean_sidebar_url("HTTPS://Example.COM:443/app"), "https://example.com/app");
         assert_eq!(clean_sidebar_url("ftp://example.com/"), "");
+    }
+
+    #[test]
+    fn decode_entity_numeric_boundaries() {
+        assert_eq!(decode_entities("&#0;"), "&#0;"); // code 0 rejected
+        assert_eq!(decode_entities("&#x0;"), "&#x0;");
+        assert_eq!(decode_entities("&#xD800;"), "&#xD800;"); // surrogate rejected
+        assert_eq!(decode_entities("&#x110000;"), "&#x110000;"); // one over max
+        assert_eq!(decode_entities("&#1114112;"), "&#1114112;"); // 0x110000 decimal
+        assert_eq!(decode_entities("&#1114111;"), "\u{10FFFF}"); // max valid
+        assert_eq!(decode_entities("&#1;"), "\u{1}"); // minimum valid
+        assert_eq!(decode_entities("&unknown;"), "&unknown;"); // unknown preserved
+        assert_eq!(decode_entities("a & b"), "a & b"); // missing ';'
+        assert_eq!(decode_entities("&LT;"), "<"); // case-insensitive named
+        assert_eq!(decode_entities("&#X41;"), "A"); // uppercase hex prefix
+    }
+
+    #[test]
+    fn canonical_key_default_port_edges() {
+        assert_eq!(history_key("http://example.com:443/"), Some("http://example.com:443/".into())); // non-default for http
+        assert_eq!(history_key("https://example.com:80/"), Some("https://example.com:80/".into())); // non-default for https
+        assert_eq!(history_key("http://example.com:0/"), Some("http://example.com:0/".into())); // port 0 is kept (WHATWG)
+        assert_eq!(history_key("http://example.com:65536/"), None); // out of range -> parse rejects
+        assert_eq!(history_key("  https://example.com/a  "), Some("https://example.com/a".into())); // trimmed
+        assert_eq!(history_key("http://user:pass@example.com/"), Some("http://example.com/".into())); // credentials dropped
+        assert_eq!(slugify("café au lait"), "caf-au-lait"); // non-ASCII separator
+        assert_eq!(slugify("a"), "a");
     }
 
     #[test]
