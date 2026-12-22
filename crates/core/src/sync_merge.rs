@@ -638,6 +638,38 @@ mod tests {
     }
 
     #[test]
+    fn three_bundle_merge_all_orders_converge_seed300() {
+        // LCG seed 300 generates 3 bundles; merging pairwise in all 6
+        // orders must give identical sorted results, and re-merging the
+        // result with itself is a fixed point.
+        let mut state: u64 = 300;
+        let mut next = move || {
+            state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            ((state >> 33) as u32 % 3) as usize
+        };
+        let mut bundles: Vec<Vec<SyncRecord>> = vec![Vec::new(), Vec::new(), Vec::new()];
+        for i in 0..12 {
+            let dev = ["A", "B", "C"][next()];
+            let r = rec("passwords", &format!("r{}", i % 4), (i * 10) as i64, false, &[(dev, (i + 1) as i64)]);
+            bundles[i % 3].push(r);
+        }
+        let mut orders = vec![[0usize, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]];
+        orders.sort();
+        let mut results = Vec::new();
+        for [a, b, c] in orders {
+            let merged = merge_bundles(&bundles[a], &bundles[b]);
+            let merged = merge_bundles(&merged, &bundles[c]);
+            results.push(sort_records(merged));
+        }
+        for r in &results[1..] { assert_eq!(r, &results[0], "order divergence"); }
+        // Fixed point: merging result with any input again changes nothing.
+        for bundle in &bundles {
+            assert_eq!(sort_records(merge_bundles(&results[0], bundle)), results[0]);
+        }
+        assert_eq!(sort_records(merge_bundles(&results[0], &results[0])), results[0]);
+    }
+
+    #[test]
     fn prune_tombstones_cutoff_boundary_277() {
         // cutoff = now - retention = 2000 - 1000 = 1000. Strict `< cutoff`:
         // updated_at == 999 pruned, == 1000 kept, == 1001 kept; live old rows kept.
