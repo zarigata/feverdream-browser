@@ -77,6 +77,53 @@ mod tests {
     }
 
     #[test]
+    fn fuzzy_tier_invariants_seeded() {
+        // Fixed-seed LCG generates query/text pairs from a small alphabet;
+        // invariants must hold for every pair: exact > prefix > middle >
+        // subsequence > miss, and scoring is case-insensitive.
+        let mut state: u64 = 31337;
+        let mut next = move || {
+            state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            ((state >> 33) as u32 % 10) as usize
+        };
+        let alpha = ['a', 'b', 'c', 'd', 'e'];
+        for _ in 0..50 {
+            let t_len = 1 + next() % 8;
+            let text: String = (0..t_len).map(|_| alpha[next() % 5]).collect();
+            // Exact match (case-insensitive).
+            assert_eq!(fuzzy_score(&text.to_uppercase(), &text), 1000.0, "exact {text}");
+            // Prefix (first char) scores in the 800 tier, unless it is the whole text.
+            if t_len > 1 {
+                let prefix = fuzzy_score(&text[..1], &text);
+                assert!((prefix - (800.0 - t_len as f64 * 0.1)).abs() < 1e-9, "prefix {text}");
+            }
+            // Subsequence (chars at even positions) scores in the 200 tier or 0 if empty.
+            let sub: String = text.chars().step_by(2).collect();
+            if t_len > 1 && !sub.is_empty() {
+                assert!(fuzzy_score(&sub, &text) > 0.0 && fuzzy_score(&sub, &text) < 1000.0, "sub {sub} in {text}");
+            }
+            // Miss: 'z' never appears in alphabet.
+            assert_eq!(fuzzy_score("z", &text), 0.0);
+            // Trimming + case-insensitivity agree.
+            assert_eq!(fuzzy_score(&format!("  {} ", text.to_uppercase()), &text), 1000.0);
+        }
+        // Middle substring tier: 600 - idx - len*0.1
+        assert!((fuzzy_score("it", "github") - (600.0 - 1.0 - 6.0 * 0.1)).abs() < 1e-9);
+    }
+
+    #[test]
+    fn domain_ip_and_two_level_boundaries() {
+        assert_eq!(domain_of("https://255.255.255.255/"), "255.255.255.255"); // max octets
+        assert_eq!(domain_of("https://256.1.1.1/"), ""); // invalid IPv4 -> Url::parse rejects host
+        assert_eq!(domain_of("https://1.2.3.999/"), ""); // 999 octet -> invalid IPv4 -> parse rejects
+        assert_eq!(domain_of("https://a.b.com.br/"), "b.com.br"); // two-level, 3 parts
+        assert_eq!(domain_of("https://com.br/"), "com.br"); // two-level but 2 parts
+        assert_eq!(domain_of("https://x.y.co.uk/"), "y.co.uk");
+        assert_eq!(domain_of("https://a.b.c.example.com/"), "example.com");
+        assert_eq!(domain_of("https://LOCALHOST/"), "localhost");
+    }
+
+    #[test]
     fn domain_heuristic() {
         assert_eq!(domain_of("https://sub.example.com/path"), "example.com");
         assert_eq!(domain_of("https://example.com/"), "example.com");
