@@ -88,4 +88,33 @@ mod tests {
     fn doh_registry_reachable() {
         assert!(_doh_registry_reachable());
     }
+
+    #[test]
+    fn count_rules_crlf_and_cr_line_endings() {
+        assert_eq!(count_rules("||a^\r\n||b^\r\n"), 2);
+        // Lone CR does NOT split in either implementation (TS /\r?\n/, Rust lines()).
+        assert_eq!(count_rules("||a^\r||b^\r"), 1);
+        assert_eq!(count_rules("! c\r\n\r\n[meta]\r\n||a^\r\n"), 1);
+        assert_eq!(count_rules("  ||indented^  \n"), 1);
+        assert_eq!(count_rules("!not-a-rule\n"), 0);
+    }
+
+    #[test]
+    fn oversize_at_cap_plus_one_and_fractional() {
+        assert!(declares_oversize(Some("26214401"))); // cap + 1
+        assert!(declares_oversize(Some("26214400.5"))); // fractional above cap
+        assert!(!declares_oversize(Some("26214399.9")));
+        assert!(!declares_oversize(Some("-1")));
+        assert!(!declares_oversize(Some("Infinity")));
+        assert!(declares_oversize(Some("  26214401  ")));
+    }
+
+    #[test]
+    fn public_https_rejects_private_ips_with_ports() {
+        assert!(!is_public_https_url("https://127.0.0.1:443/"));
+        assert!(!is_public_https_url("https://10.0.0.5/"));
+        assert!(!is_public_https_url("https://192.168.1.1/"));
+        assert!(is_public_https_url("https://example.com:443/list.txt"));
+        assert!(is_public_https_url("HTTPS://EXAMPLE.COM/"));
+    }
 }
