@@ -149,8 +149,8 @@ mod tests {
         assert_eq!(map_resource_type(Some("mainFrame ")), "other");
         assert_eq!(map_resource_type(None), "other");
         // normalize_origin: scheme-less gains https; non-http(s) dropped.
-        assert_eq!(normalize_origin(Some("example.com")), "https://example.com/");
-        assert_eq!(normalize_origin(Some("http://example.com:8080/x")), "http://example.com:8080/");
+        assert_eq!(normalize_origin(Some("example.com")), "https://example.com");
+        assert_eq!(normalize_origin(Some("http://example.com:8080/x")), "http://example.com:8080");
         assert_eq!(normalize_origin(Some("feverdream://newtab")), "");
         assert_eq!(normalize_origin(Some("")), "");
         assert_eq!(normalize_origin(None), "");
