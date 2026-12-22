@@ -64,7 +64,14 @@ export function isIpv6(value: string): boolean {
   return halves.length === 2 ? count <= 7 : count === 8;
 }
 
-const BLOCK_ADDRESSES = new Set(['0.0.0.0', '::', '0:0:0:0:0:0:0:0']);
+/**
+ * True for every spelling of 0.0.0.0 / :: (incl. ::0, 0::0, ::ffff:0.0.0.0). Mapping a
+ * host to the unspecified address connects to the local machine, so these block instead.
+ * `addr` must already be a valid, lowercased IP literal.
+ */
+function isUnspecified(addr: string): boolean {
+  return /^[0:.]+$/.test(addr.replace(/ffff:(?=0\.0\.0\.0$)/, ''));
+}
 
 /**
  * Caps rules text at MAX_LOCAL_DNS_TEXT on a line boundary. A blind cut turns the
@@ -100,7 +107,7 @@ export function parseLocalDnsRules(text: unknown): LocalDnsParse {
     if (head === 'block') {
       hosts = tokens.slice(1);
     } else if (isIpv4(head) || isIpv6(head)) {
-      target = BLOCK_ADDRESSES.has(head) ? null : head;
+      target = isUnspecified(head) ? null : head;
       hosts = tokens.slice(1);
     } else if (tokens.length > 1) {
       errors.push({ line: i + 1, reason: `invalid address "${tokens[0]}"` });
