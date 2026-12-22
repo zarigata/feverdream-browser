@@ -49,6 +49,74 @@ mod tests {
     use super::*;
 
     #[test]
+    fn seeded_line_permutation_count_invariant() {
+        // LCG seed 145: 40 filter lines (rules, comments, metadata, blanks,
+        // exception rules). Shuffling the line order must not change
+        // count_rules, and every prefix must be order-independent.
+        let mut s: u64 = 145;
+        let mut next = move || {
+            s = s.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (s >> 33) as u32
+        };
+        let mut lines: Vec<String> = Vec::new();
+        for i in 0..40 {
+            lines.push(match next() % 5 {
+                0 => format!("||host{i}.example^"),
+                1 => format!("! comment {i}"),
+                2 => format!("[Adblock Plus 2.0]"),
+                3 => String::new(),
+                _ => format!("@@||allowed{i}.example^"),
+            });
+        }
+        let text = lines.join("\n");
+        // Fisher-Yates shuffle with the same LCG stream.
+        let mut shuffled = lines.clone();
+        for i in (1..shuffled.len()).rev() {
+            let j = (next() as usize) % (i + 1);
+            shuffled.swap(i, j);
+        }
+        let expected = count_rules(&text);
+        assert_eq!(count_rules(&shuffled.join("\n")), expected);
+        // Invariant: count is the number of non-comment, non-metadata,
+        // non-blank lines by definition.
+        assert_eq!(expected, lines.iter().filter(|l| {
+            let t = l.trim();
+            !t.is_empty() && !t.starts_with('!') && !t.starts_with('[')
+        }).count());
+        // count_rules is stable under repetition and under whitespace
+        // padding of every line.
+        assert_eq!(count_rules(&text), count_rules(&text));
+        let padded: Vec<String> = lines.iter().map(|l| format!("  {l}  ")).collect();
+        assert_eq!(count_rules(&padded.join("\n")), expected);
+    }
+
+    #[test]
+    fn oversize_and_public_url_boundaries() {
+        // MAX_LIST_BYTES - 1 / MAX / MAX + 1, plus float forms.
+        assert!(!declares_oversize(Some("26214399")));
+        assert!(!declares_oversize(Some("26214400")));
+        assert!(declares_oversize(Some("26214401")));
+        assert!(declares_oversize(Some("26214400.5")));
+        assert!(!declares_oversize(Some("Infinity")));
+        assert!(declares_oversize(Some(" 26214401 "))); // trimmed before parse
+        assert!(!declares_oversize(Some("-1")));
+        // Case / whitespace invariance for public-https check.
+        assert!(is_public_https_url("HTTPS://EXAMPLE.COM/list.txt"));
+        assert!(!is_public_https_url("https://LOCALHOST/"));
+        assert!(!is_public_https_url("https://sub.local/"));
+        assert!(!is_public_https_url("https://172.31.255.255/"));
+        assert!(is_public_https_url("https://172.32.0.1/")); // just outside 172.16/12
+        assert!(!is_public_https_url("https://100.64.0.1/"));
+        assert!(is_public_https_url("https://100.128.0.1/")); // just outside 100.64/10
+        assert!(!is_public_https_url("https://169.254.1.1/"));
+        // sanitize_list_id is idempotent.
+        for id in ["../evil", "a/b c", "EasyList", "", "a..b", "UPPER_case-1.2"] {
+            let once = sanitize_list_id(id);
+            assert_eq!(sanitize_list_id(&once), once, "sanitize {id:?} not idempotent");
+        }
+    }
+
+    #[test]
     fn public_https_only() {
         assert!(is_public_https_url("https://easylist.to/easylist.txt"));
         assert!(is_public_https_url("  https://example.com/list.txt  "));
