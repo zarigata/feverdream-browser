@@ -439,7 +439,37 @@ export class VaultServiceImpl implements VaultServiceContract {
   async initVault(masterPassword: string): Promise<{ recoveryCode: string }> {
     if (this.meta ?? this.loadMeta()) throw new Error('Vault is already initialized');
     if (!masterPassword || masterPassword.length < 8) throw new Error('master password must be at least 8 characters');
-    const { vaultId, vek, bootstrap } = await createVaultBootstrap(masterPassword);
+    let vaultId: string;
+    let vek: Buffer;
+    let wrappedVek: WrappedKey;
+    let authProof: string;
+    const core = rustCore();
+    if (core) {
+      try {
+        // Rust-first bootstrap: derive master key, auth proof, and wrapped
+        // VEK natively; randomness (vaultId, VEK, nonce) stays in TS.
+        const kdf = makeKdfParams();
+        vaultId = randomBytes(16).toString('hex');
+        const masterKeyHex = core.deriveMasterKey(
+          masterPassword, kdf.algorithm, kdf.memoryKiB, kdf.iterations,
+          kdf.parallelism, kdf.hashLength, kdf.salt,
+        );
+        authProof = core.deriveAuthProof(masterKeyHex, vaultId);
+        vek = randomBytes(32);
+        const env = JSON.parse(core.wrapVek(vek.toString('hex'), masterKeyHex, vaultId, randomBytes(12).toString('hex')));
+        wrappedVek = { ...env, kdf, aad: `fd/v1/wrap:v1:${vaultId}` };
+      } catch (err) {
+        console.warn('[vault] rust initVault failed, falling back to TS:', (err as Error).message);
+        const built = await createVaultBootstrap(masterPassword);
+        vaultId = built.vaultId; vek = built.vek;
+        wrappedVek = built.bootstrap.wrappedVek; authProof = built.bootstrap.authProof;
+      }
+    } else {
+      const built = await createVaultBootstrap(masterPassword);
+      vaultId = built.vaultId; vek = built.vek;
+      wrappedVek = built.bootstrap.wrappedVek; authProof = built.bootstrap.authProof;
+    }
+    const bootstrap = { wrappedVek, authProof };
     const { code: recoveryCode } = generateRecoveryCode();
     const recovery = await createRecoverySlot(recoveryCode, vek, vaultId);
     const now = Date.now();

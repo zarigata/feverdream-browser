@@ -234,6 +234,22 @@ pub fn unwrap_vek(envelope_json: String, master_key_hex: String, vault_id: Strin
         .map_err(|e| napi::Error::from_reason(e))
 }
 
+/// Wrap a hex VEK with the KEK derived from a hex master key. Returns the
+/// JSON envelope (`v`, `alg`, `iv`, `ct`, `tag`).
+#[napi]
+pub fn wrap_vek(vek_hex: String, master_key_hex: String, vault_id: String, nonce_hex: String) -> Result<String> {
+    let vek = decode_hex(&vek_hex)?;
+    let key = decode_hex(&master_key_hex)?;
+    let nonce_bytes = decode_hex(&nonce_hex)?;
+    let mut nonce = [0u8; seal::NONCE_LEN];
+    nonce.copy_from_slice(&nonce_bytes);
+    seal::wrap_vek(&vek, &key, &vault_id, &nonce)
+        .map(|env| serde_json::json!({
+            "v": env.v, "alg": env.alg, "iv": env.iv, "ct": env.ct, "tag": env.tag,
+        }).to_string())
+        .map_err(|e| napi::Error::from_reason(e))
+}
+
 fn hex_encode(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }

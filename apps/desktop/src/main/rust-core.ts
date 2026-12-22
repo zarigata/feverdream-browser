@@ -23,6 +23,7 @@ export interface RustCore {
   deriveKek(masterKeyHex: string, vaultId: string): string;
   deriveAuthProof(masterKeyHex: string, vaultId: string): string;
   unwrapVek(envelopeJson: string, masterKeyHex: string, vaultId: string): string;
+  wrapVek(vekHex: string, masterKeyHex: string, vaultId: string, nonceHex: string): string;
 }
 
 let cached: RustCore | null | undefined;
