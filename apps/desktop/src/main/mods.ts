@@ -554,7 +554,10 @@ export class ModsService implements ModsServiceContract {
   activeMod(): InstalledMod | null {
     const activeId = this.ctx.settings?.get?.().activeModId ?? null;
     const mods = this.list();
-    if (activeId) return mods.find((m) => m.manifest.id === activeId) ?? null;
+    // A disabled or vanished active mod behaves like "none": the renderer already
+    // drops its theme, so its sounds/assets must not keep applying either.
+    const active = activeId ? mods.find((m) => m.manifest.id === activeId && m.enabled) : undefined;
+    if (active) return active;
     const defaultMod = BUILTIN_MODS.find((m) => m.id === 'feverdream-default') ?? BUILTIN_MODS[0];
     return defaultMod ? mods.find((m) => m.manifest.id === defaultMod.id) ?? null : null;
   }
