@@ -181,6 +181,48 @@ mod tests {
     #[test]
     fn key_length_enforced() {
         assert!(seal_bytes(&[0u8; 16], b"x", "a", &NONCE).is_err());
+        assert!(seal_bytes(&[0u8; 31], b"x", "a", &NONCE).is_err()); // one short
+        assert!(seal_bytes(&[0u8; 33], b"x", "a", &NONCE).is_err()); // one long
+        assert!(seal_bytes(&[], b"x", "a", &NONCE).is_err());
+        assert!(seal_bytes(&[0u8; 32], b"", "a", &NONCE).is_ok()); // empty plaintext ok
+    }
+
+    #[test]
+    fn envelope_iv_tag_length_boundaries() {
+        let env = seal_bytes(&KEY, b"hello", "aad", &NONCE).unwrap();
+        // iv: 11 or 13 bytes -> malformed
+        for bad_iv in ["AAAAAAA=", "AAAAAAAAAAAAAAA="] {
+            let mut e = env.clone();
+            e.iv = bad_iv.into();
+            assert!(open_bytes(&KEY, &e, "aad").is_err(), "iv {bad_iv}");
+        }
+        // tag: 15 or 17 bytes -> malformed
+        for bad_tag in ["AAAAAAAAAAAAAAAAAAAAAA==", "AAAAAAAAAAAAAAAAAAAAAAAAAAA="] {
+            let mut e = env.clone();
+            e.tag = bad_tag.into();
+            assert!(open_bytes(&KEY, &e, "aad").is_err(), "tag {bad_tag}");
+        }
+        // empty ct with valid iv/tag from an empty-plaintext seal round-trips
+        let empty_env = seal_bytes(&KEY, b"", "aad", &NONCE).unwrap();
+        assert_eq!(empty_env.ct, "");
+        assert_eq!(open_bytes(&KEY, &empty_env, "aad").unwrap(), b"");
+    }
+
+    #[test]
+    fn string_envelope_part_count_boundaries() {
+        assert!(open_string(&KEY, "FD1.AAAA.BBBB", "aad").is_err()); // 3 parts
+        assert!(open_string(&KEY, "FD1.AAAA.BBBB.CCCC.DDDD", "aad").is_err()); // 5 parts
+        assert!(open_string(&KEY, "FD1..", "aad").is_err()); // 3 parts + empty
+        assert!(open_string(&KEY, "fd1.AAAA.BBBB.CCCC", "aad").is_err()); // prefix case
+    }
+
+    #[test]
+    fn kek_empty_and_long_salts_deterministic() {
+        assert_eq!(derive_kek(&KEY, ""), derive_kek(&KEY, ""));
+        assert_ne!(derive_kek(&KEY, ""), derive_kek(&KEY, "vault-a"));
+        let long = "v".repeat(256);
+        assert_eq!(derive_kek(&KEY, &long), derive_kek(&KEY, &long));
+        assert_eq!(derive_auth_proof(&KEY, "").len(), 64);
     }
 
     #[test]
