@@ -228,6 +228,24 @@ mod tests {
     }
 
     #[test]
+    fn base32_roundtrip_all_lengths_and_alphabet_295() {
+        // Every length 0..=32 round-trips; output uses only the Crockford
+        // alphabet (excludes I, L, O, U) and is case-insensitive on decode.
+        for len in 0..=32usize {
+            let bytes: Vec<u8> = (0..len).map(|i| (i * 37 + 11) as u8).collect();
+            let enc = base32_encode(&bytes);
+            assert!(!enc.chars().any(|c| "ILOU".contains(c)), "excluded chars in {enc}");
+            assert_eq!(base32_decode(&enc).unwrap(), bytes, "len {len}");
+            assert_eq!(base32_decode(&enc.to_lowercase()).unwrap(), bytes, "lowercase len {len}");
+        }
+        assert_eq!(base32_encode(&[]), "");
+        assert_eq!(base32_encode(&[0xff]), "ZW"); // 11111 11100 -> Z,W
+        assert!(base32_decode("I").is_err()); // excluded letter
+        assert!(base32_decode("L").is_err());
+        assert!(base32_decode("O").is_err());
+    }
+
+    #[test]
     fn recovery_code_roundtrip() {
         let secret: Vec<u8> = (0..32u8).collect();
         let code = format_recovery_code(&secret);
