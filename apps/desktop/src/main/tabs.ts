@@ -14,7 +14,7 @@ export class TabManager implements TabManagerContract {
   private readonly tabs = new Map<string, Tab>();
   private readonly order = new Map<string, string[]>();
   private readonly activeTab = new Map<string, string | null>();
-  private readonly closedStack: { url: string; title: string; windowId: string }[] = [];
+  private readonly closedStack: { url: string; title: string; windowId: string; isPrivate: boolean }[] = [];
   private readonly ctx: AppContext;
   private readonly windows: WindowManager;
   private sleepTimer: NodeJS.Timeout | null = null;
@@ -196,7 +196,7 @@ export class TabManager implements TabManagerContract {
     this.order.set(windowId, nextIds);
 
     if (tab.url && !isInternalUrl(tab.url)) {
-      this.closedStack.push({ ...snapshot, windowId });
+      this.closedStack.push({ ...snapshot, windowId, isPrivate: tab.isPrivate });
       if (this.closedStack.length > 25) this.closedStack.shift();
     }
 
@@ -522,6 +522,10 @@ export class TabManager implements TabManagerContract {
   }
 
   onWindowClosed(windowId: string): void {
+    // A private window's closed tabs must not be reopenable in a normal window.
+    for (let i = this.closedStack.length - 1; i >= 0; i--) {
+      if (this.closedStack[i].windowId === windowId && this.closedStack[i].isPrivate) this.closedStack.splice(i, 1);
+    }
     for (const tab of this.getWindowTabs(windowId)) {
       this.tabs.delete(tab.id);
       this.ctx.media.removeTab(tab.id);
