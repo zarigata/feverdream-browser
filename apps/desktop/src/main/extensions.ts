@@ -40,6 +40,8 @@ export interface ExtensionsServiceOptions {
   getSession: () => ExtensionSessionLike;
   chromeVersion: string;
   fetchImpl?: typeof fetch;
+  /** Package size cap; defaults to MAX_PACKAGE_BYTES. */
+  maxPackageBytes?: number;
   onChanged?: (list: InstalledExtension[]) => void;
 }
 
@@ -108,9 +110,25 @@ export class ExtensionsService {
     try {
       const res = await fetchImpl(webStoreDownloadUrl(storeId, this.opts.chromeVersion), { signal: AbortSignal.timeout(60_000), redirect: 'follow' });
       if (!res.ok) return { ok: false, error: `Web Store download failed (HTTP ${res.status})` };
-      const length = Number(res.headers.get('content-length') ?? 0);
-      if (length > MAX_PACKAGE_BYTES) return { ok: false, error: 'extension package exceeds 100 MB' };
-      buf = Buffer.from(await res.arrayBuffer());
+      // CRX signatures are not verified, so the transport must stay authenticated end to end.
+      if (res.url && !res.url.startsWith('https://')) return { ok: false, error: 'Web Store download was redirected off https' };
+      const max = this.maxPackageBytes();
+      if (Number(res.headers.get('content-length') ?? 0) > max) return { ok: false, error: 'extension package exceeds 100 MB' };
+      // Chunked responses carry no length, so the cap is enforced while streaming.
+      const chunks: Uint8Array[] = [];
+      let total = 0;
+      if (res.body) {
+        const reader = res.body.getReader();
+        for (let r = await reader.read(); !r.done; r = await reader.read()) {
+          total += r.value.byteLength;
+          if (total > max) {
+            await reader.cancel().catch(() => undefined);
+            return { ok: false, error: 'extension package exceeds 100 MB' };
+          }
+          chunks.push(r.value);
+        }
+      }
+      buf = Buffer.concat(chunks);
     } catch (err) {
       return { ok: false, error: `Web Store download failed: ${(err as Error).message}` };
     }
@@ -122,7 +140,7 @@ export class ExtensionsService {
     let buf: Buffer;
     try {
       const stat = fs.statSync(file);
-      if (stat.size > MAX_PACKAGE_BYTES) return { ok: false, error: 'extension package exceeds 100 MB' };
+      if (stat.size > this.maxPackageBytes()) return { ok: false, error: 'extension package exceeds 100 MB' };
       buf = fs.readFileSync(file);
     } catch (err) {
       return { ok: false, error: `unable to read file: ${(err as Error).message}` };
@@ -293,6 +311,10 @@ export class ExtensionsService {
     const staging = path.join(this.dir, `.staging-${id}-${process.pid}-${Date.now()}`);
     fs.mkdirSync(staging, { recursive: true });
     return staging;
+  }
+
+  private maxPackageBytes(): number {
+    return this.opts.maxPackageBytes ?? MAX_PACKAGE_BYTES;
   }
 
   private reapStaging(): void {
