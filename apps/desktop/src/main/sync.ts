@@ -46,6 +46,7 @@ import {
   isDeviceBundleFile,
 } from './drive';
 import { log } from './logger';
+import { bookmarkKey, isSafeBookmarkUrl } from './bookmarks';
 
 export interface SyncOptions {
   /** Override the local vault meta file path (defaults to a sibling of settings.json). */
@@ -788,11 +789,18 @@ export class SyncServiceImpl implements SyncServiceContract {
         typeof vault.openForSync === 'function'
           ? vault.openForSync<BookmarkPayload>('bookmarks', record.recordId, record.ciphertext, record.version)
           : null;
-      if (!payload || !payload.url) continue;
+      // Same rules as BookmarksRepo.replaceAll: a peer must not plant javascript:
+      // bookmarks, and the canonical key keeps the url conflict check effective.
+      if (!payload || typeof payload.url !== 'string' || !isSafeBookmarkUrl(payload.url)) {
+        this.cache.set(key, { record });
+        continue;
+      }
+      const url = bookmarkKey(payload.url) ?? payload.url.trim();
+      const order = Number(payload.order);
       try {
         const conflict = this.ctx.db.get<{ id: string; updated_at: number }>(
           'SELECT id, updated_at FROM bookmarks WHERE url = ? AND id <> ?',
-          payload.url,
+          url,
           record.recordId,
         );
         if (conflict) {
@@ -814,11 +822,11 @@ export class SyncServiceImpl implements SyncServiceContract {
              sort_order = excluded.sort_order,
              updated_at = excluded.updated_at`,
           record.recordId,
-          payload.url,
+          url,
           payload.title ?? '',
           payload.favicon ?? null,
           payload.folder ?? null,
-          Number(payload.order) || 0,
+          Number.isFinite(order) ? Math.max(0, Math.floor(order)) : 0,
           Number(payload.createdAt) || record.updatedAt,
           record.updatedAt,
         );
