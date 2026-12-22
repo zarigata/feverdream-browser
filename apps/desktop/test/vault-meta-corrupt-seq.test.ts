@@ -56,6 +56,19 @@ describe('VaultServiceImpl meta corrupt / restart sequence', () => {
     }
   });
 
+  it('master password length: 7 rejected, 8 accepted; second init throws', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fd-vault-len-'));
+    dirs.push(dir);
+    const svc = openVault(dir);
+    await expect(svc.initVault('1234567')).rejects.toThrow(/at least 8/); // 7 chars
+    await expect(svc.initVault('')).rejects.toThrow(/at least 8/);
+    expect(svc.status().initialized).toBe(false);
+    const { recoveryCode } = await svc.initVault('12345678'); // exactly 8
+    expect(recoveryCode).toBeTruthy();
+    expect(svc.status().initialized).toBe(true);
+    await expect(svc.initVault('12345678')).rejects.toThrow(/already initialized/);
+  });
+
   it('initialize then restart: initialized and locked; wrong password fails; lock() re-locks', async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fd-vault-ok-'));
     dirs.push(dir);
