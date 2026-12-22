@@ -203,7 +203,6 @@ mod tests {
             algorithm: "argon2id".into(), memory_kib: 64 * 1024, iterations: 3,
             parallelism: 4, hash_length: 32, salt_b64: "QUJDREVGR0g=".into(),
         };
-        let mut p = base.clone();
         for (field, below, exact_min, exact_max, above) in [
             ("memory", 8191, 8192, 1_048_576, 1_048_577),
             ("iterations", 0, 1, 64, 65),
@@ -222,8 +221,6 @@ mod tests {
             }
         }
         // Salt length: 7 reject, 8 accept, 64 accept, 65 reject.
-        let salt = |n: usize| std::iter::repeat(b'A').take(n).collect::<Vec<u8>>()
-            .iter().map(|b| *b as char).collect::<String>();
         let enc = |n: usize| {
             // Encode via a tiny standard base64.
             const A: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
@@ -231,14 +228,13 @@ mod tests {
             let mut s = String::new();
             for c in bytes.chunks(3) {
                 let b = [c.first().copied().unwrap_or(0), c.get(1).copied().unwrap_or(0), c.get(2).copied().unwrap_or(0)];
-                s.push(A[((b[0] >> 2) as usize)] as char);
+                s.push(A[(b[0] >> 2) as usize] as char);
                 s.push(A[(((b[0] & 3) << 4) | (b[1] >> 4)) as usize] as char);
                 s.push(if c.len() > 1 { A[(((b[1] & 0xf) << 2) | (b[2] >> 6)) as usize] as char } else { '=' });
                 s.push(if c.len() > 2 { A[(b[2] & 0x3f) as usize] as char } else { '=' });
             }
             s
         };
-        let _ = salt;
         for (n, expect_ok) in [(7, false), (8, true), (64, true), (65, false)] {
             let mut q = base.clone();
             q.salt_b64 = enc(n);
