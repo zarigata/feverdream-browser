@@ -47,6 +47,11 @@ pub fn resolve_doh_url(provider: String) -> Option<String> {
 }
 
 #[napi]
+pub fn doh_provider_id(provider: String) -> Option<String> {
+    doh::doh_provider_id(&provider).map(str::to_string)
+}
+
+#[napi]
 pub fn is_public_https_url(value: String) -> bool {
     feverdream_core::filters::is_public_https_url(&value)
 }

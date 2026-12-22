@@ -17,5 +17,5 @@ describe('ShortcutsRepo at scale', () => {
     console.log(`list() at 5k shortcuts: ${ms.toFixed(2)}ms`);
     expect(rows.length).toBeGreaterThanOrEqual(5000);
     expect(ms).toBeLessThan(10);
-  });
+  }, 60_000);
 });

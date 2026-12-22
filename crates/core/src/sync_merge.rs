@@ -124,6 +124,11 @@ pub fn merge_bundles(local: &[SyncRecord], remote: &[SyncRecord]) -> Vec<SyncRec
                 if r == &winner || r.deleted || r.record_id.contains("-conflict-") {
                     continue;
                 }
+                // Only a record concurrent with the winner is a competing
+                // edit; a record dominated by the winner was superseded.
+                if matches!(compare_clocks(&r.clock, &winner.clock), ClockRelation::Before) {
+                    continue;
+                }
                 if latest_device_entry(&r.clock).0 != w_latest.0 {
                     let copy = conflict_copy(r);
                     if !existing_conflicts.contains(&record_key(&copy)) {
@@ -502,6 +507,26 @@ mod tests {
         let again = merge_bundles(&merged, &merged);
         assert_eq!(again, merged);
         assert!(!again.iter().any(|r| r.record_id.contains("-conflict-a-1-conflict")));
+    }
+
+    #[test]
+    fn superseded_original_is_not_conflict_copied() {
+        // Group: original (a:1) superseded by A's edit (a:2), plus B's
+        // concurrent edit (b:1). Winner = A's edit. The original is
+        // dominated by the winner, so it must NOT be copied — only B's
+        // concurrent edit becomes one conflict copy. Previously both the
+        // original and B were copied, yielding two conflict copies.
+        let group = vec![
+            rec("passwords", "p1", 10, false, &[("a", 1)]),
+            rec("passwords", "p1", 30, false, &[("a", 2)]),
+            rec("passwords", "p1", 20, false, &[("b", 1)]),
+        ];
+        let merged = merge_bundles(&group, &[]);
+        assert_eq!(merged.len(), 2);
+        assert!(merged.iter().any(|r| r.record_id == "p1"));
+        assert!(merged.iter().any(|r| r.record_id == "p1-conflict-b-1"));
+        // Winner is A's later edit (updated_at 30).
+        assert_eq!(merged.iter().find(|r| r.record_id == "p1").unwrap().updated_at, 30);
     }
 
     #[test]

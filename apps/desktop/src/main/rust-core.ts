@@ -12,6 +12,7 @@ export interface RustCore {
   domainOf(url: string): string;
   historyKey(raw: string): string | null;
   resolveDohUrl(provider: string): string | null;
+  dohProviderId(provider: string): string | null;
   sanitizeDownloadName(filename: string): string;
   countRules(text: string): number;
   uniqueDownloadPath(dir: string, filename: string, existing: string[], nowMs: number): string;

@@ -248,6 +248,11 @@ export function mergeBundles(local: SyncRecord[], remote: SyncRecord[]): SyncRec
         // carrying a conflict suffix are already preserved — re-copying them
         // would duplicate the row.
         if (r.recordId.includes('-conflict-')) continue;
+        // Only a record concurrent with the winner is a competing edit.
+        // A record dominated by another group member was superseded before
+        // the winner existed — copying it duplicates an already-replaced
+        // edit on every device (regression: two conflict copies).
+        if (compareClocks(r.clock, winner.clock) === 'before') continue;
         if (latestDeviceEntry(r.clock).deviceId !== wLatest.deviceId) {
           const copy = conflictCopy(r);
           // An identical conflict copy may already exist as its own key

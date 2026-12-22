@@ -59,6 +59,71 @@ pub fn format_recovery_code(secret: &[u8]) -> String {
     raw.as_bytes().chunks(4).map(|c| std::str::from_utf8(c).unwrap_or("")).collect::<Vec<_>>().join("-")
 }
 
+#[cfg(test)]
+mod kdf_boundary_tests {
+    use super::*;
+    fn base() -> KdfParams {
+        KdfParams {
+            algorithm: "argon2id".into(),
+            memory_kib: 8192,
+            iterations: 1,
+            parallelism: 1,
+            hash_length: 32,
+            // 16-byte salt: valid length.
+            salt_b64: "QUJDREVGR0hJSktMTU5PUFQ=".into(),
+        }
+    }
+    fn check(mut p: KdfParams, ok: bool, what: &str) {
+        let r = validate_kdf_params(&p);
+        assert_eq!(r.is_ok(), ok, "{what}: {r:?}");
+    }
+    #[test]
+    fn kdf_limits_minus_one_at_plus_one() {
+        // memory: min-1, min, max, max+1 (TS: < 8192 or > 1048576 throws)
+        let mut p = base(); p.memory_kib = 8191; check(p.clone(), false, "memory 8191");
+        p.memory_kib = 8192; check(p.clone(), true, "memory 8192");
+        p.memory_kib = 1048576; check(p.clone(), true, "memory 1048576");
+        p.memory_kib = 1048577; check(p, false, "memory 1048577");
+        // iterations: 0, 1, 64, 65
+        let mut p = base(); p.iterations = 0; check(p.clone(), false, "iter 0");
+        p.iterations = 1; check(p.clone(), true, "iter 1");
+        p.iterations = 64; check(p.clone(), true, "iter 64");
+        p.iterations = 65; check(p, false, "iter 65");
+        // parallelism: 0, 1, 8, 9
+        let mut p = base(); p.parallelism = 0; check(p.clone(), false, "par 0");
+        p.parallelism = 1; check(p.clone(), true, "par 1");
+        p.parallelism = 8; check(p.clone(), true, "par 8");
+        p.parallelism = 9; check(p, false, "par 9");
+        // hash_length: 15, 16, 64, 65
+        let mut p = base(); p.hash_length = 15; check(p.clone(), false, "hash 15");
+        p.hash_length = 16; check(p.clone(), true, "hash 16");
+        p.hash_length = 64; check(p.clone(), true, "hash 64");
+        p.hash_length = 65; check(p, false, "hash 65");
+        // salt decoded lengths: 7, 8, 64, 65 bytes
+        for (len, ok) in [(7usize, false), (8, true), (64, true), (65, false)] {
+            let mut p = base();
+            p.salt_b64 = {
+                let raw = vec![b'A'; len];
+                // Hand-roll base64 for the fixture (no external crate in tests).
+                const A: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+                let mut out = String::new();
+                for chunk in raw.chunks(3) {
+                    let b = [chunk.first().copied().unwrap_or(0), chunk.get(1).copied().unwrap_or(0), chunk.get(2).copied().unwrap_or(0)];
+                    out.push(A[(b[0] >> 2) as usize] as char);
+                    out.push(A[(((b[0] & 3) << 4) | (b[1] >> 4)) as usize] as char);
+                    out.push(if chunk.len() > 1 { A[(((b[1] & 15) << 2) | (b[2] >> 6)) as usize] as char } else { '=' });
+                    out.push(if chunk.len() > 2 { A[(b[2] & 63) as usize] as char } else { '=' });
+                }
+                out
+            };
+            check(p, ok, &format!("salt len {len}"));
+        }
+        // wrong algorithm
+        let mut p = base(); p.algorithm = "argon2i".into();
+        check(p, false, "argon2i");
+    }
+}
+
 /// Port of `parseRecoveryCode`: validates length, secret size, checksum.
 pub fn parse_recovery_code(code: &str) -> Result<Vec<u8>, String> {
     let clean: String = code.to_ascii_uppercase().chars()

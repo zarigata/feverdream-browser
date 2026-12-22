@@ -7,6 +7,8 @@ import { BookmarksRepo } from '../src/main/bookmarks';
 
 describe('BookmarksRepo at scale', () => {
   it('5k bookmarks: list() stays under 10ms (per-keystroke omnibox path)', () => {
+    // Seeding 5k rows (one fsync per add on this volume) takes >5s, so the
+    // assertion's own 100ms budget needs a test-level timeout to survive.
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fd-bm-scale-'));
     const db = new Db(path.join(dir, 'test.db'));
     const repo = new BookmarksRepo({ db, bus: { emit() {}, on() {} } } as unknown as ConstructorParameters<typeof BookmarksRepo>[0]);
@@ -22,5 +24,5 @@ describe('BookmarksRepo at scale', () => {
     // indexed scan and must stay well under a per-keystroke budget.
     expect(ms).toBeLessThan(100);
     db.close();
-  });
+  }, 60_000);
 });
