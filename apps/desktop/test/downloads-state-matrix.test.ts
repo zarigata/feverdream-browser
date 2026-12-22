@@ -62,6 +62,34 @@ describe('DownloadsRepo state transition matrix', () => {
     expect(repo.list()).toHaveLength(0);
   });
 
+  it('seeded: any live-event order ending in a terminal state converges to it', () => {
+    // Fixed-seed LCG (42) generates live events; the terminal event is
+    // always applied last. Shuffling the live events (two different
+    // orders) must not change the final state or receivedBytes.
+    let state = 42n;
+    const next = (): number => {
+      state = (state * 6364136223846793005n + 1442695040888963407n) & ((1n << 64n) - 1n);
+      return Number(state >> 33n) % 100;
+    };
+    for (let trial = 0; trial < 20; trial++) {
+      const liveEvents: DownloadState[] = Array.from({ length: 6 }, () => (next() % 2 === 0 ? 'progressing' : 'paused'));
+      const terminal = TERMINAL[next() % TERMINAL.length]!;
+      const shuffled = [...liveEvents].reverse(); // second equivalent order
+      const run = (events: DownloadState[]) => {
+        const repo = openRepo();
+        events.forEach((s, i) => repo.upsert(item(s, i * 10)));
+        repo.upsert(item(terminal, 999));
+        return repo.list()[0]!;
+      };
+      const a = run(liveEvents);
+      const b = run(shuffled);
+      expect(a.state, `trial ${trial}`).toBe(terminal);
+      expect(b.state, `trial ${trial}`).toBe(terminal);
+      expect(a.receivedBytes).toBe(999);
+      expect(b.receivedBytes).toBe(999);
+    }
+  });
+
   it('re-upserting the same id replaces the row, never duplicates it', () => {
     const repo = openRepo();
     repo.upsert(item('progressing', 1));
