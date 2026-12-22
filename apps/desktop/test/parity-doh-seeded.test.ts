@@ -15,10 +15,18 @@ beforeAll(() => {
   } catch { /* runRust fails loudly if the binary is missing */ }
 });
 
+// The sibling parity test may be relinking the binary (parallel cargo build).
+const spawnParity = (input: string) => {
+  for (let attempt = 0; ; attempt++) {
+    const res = spawnSync(bin, [], { input, encoding: 'utf8' });
+    if (res.status === 0) return res.stdout;
+    if (attempt >= 4) throw new Error(`parity binary failed (status ${res.status}, ${res.error?.message ?? 'no spawn error'}): ${res.stderr}`);
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 250);
+  }
+};
+
 const rust = (inputs: string[]) => {
-  const res = spawnSync(bin, [], { input: inputs.map((s) => JSON.stringify({ op: 'resolve_doh_url', args: [s] })).join('\n') + '\n', encoding: 'utf8' });
-  if (res.status !== 0) throw new Error(`parity binary failed: ${res.stderr}`);
-  return res.stdout.trim().split('\n').map((l) => JSON.parse(l).result as string | null);
+  return spawnParity(inputs.map((s) => JSON.stringify({ op: 'resolve_doh_url', args: [s] })).join('\n') + '\n').trim().split('\n').map((l) => JSON.parse(l).result as string | null);
 };
 
 const rng = (seed: number) => () => {

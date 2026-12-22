@@ -9,11 +9,19 @@ import { fileURLToPath } from 'node:url';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const bin = path.join(root, 'crates/parity/target/debug/feverdream-parity');
 
+// The sibling parity test may be relinking the binary (parallel cargo build).
+const spawnParity = (input: string) => {
+  for (let attempt = 0; ; attempt++) {
+    const res = spawnSync(bin, [], { input, encoding: 'utf8' });
+    if (res.status === 0) return res.stdout;
+    if (attempt >= 4) throw new Error(`parity binary failed (status ${res.status}, ${res.error?.message ?? 'no spawn error'}): ${res.stderr}`);
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 250);
+  }
+};
+
 function runRust(vectors: [string, unknown[]][]): unknown[] {
   const input = vectors.map(([op, args]) => JSON.stringify({ op, args })).join('\n') + '\n';
-  const res = spawnSync(bin, [], { input, encoding: 'utf8' });
-  if (res.status !== 0) throw new Error(`parity binary failed: ${res.stderr}`);
-  return res.stdout.trim().split('\n').map((l) => JSON.parse(l).result);
+  return spawnParity(input).trim().split('\n').map((l) => JSON.parse(l).result);
 }
 
 beforeAll(() => {
