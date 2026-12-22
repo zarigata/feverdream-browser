@@ -234,6 +234,29 @@ mod tests {
     }
 
     #[test]
+    fn hkdf_vectors_match_node_crypto_oracle() {
+        // Independent oracle: Node's hkdfSync('sha256', ...) on the same
+        // inputs (see packages/crypto/test/hkdf-vectors-parity.test.ts).
+        let key = [0x42u8; 32];
+        assert_eq!(
+            derive_kek(&key, "vault-a").iter().map(|b| format!("{b:02x}")).collect::<String>(),
+            "5e900994a5f7090eb1afc1053523b88c66b33c03b9d25f7a387eb93f84162232"
+        );
+        assert_eq!(
+            derive_auth_proof(&key, "vault-a"),
+            "762bf9636788b0c83101cb3a6500f81d1a3cc3b4cb9f97ce986ed88fbbab91d7"
+        );
+        assert_eq!(
+            derive_kek(&key, "").iter().map(|b| format!("{b:02x}")).collect::<String>(),
+            "bc8a529a91970a2cbd05e7f629e74d35a04036c3f1efd89ce7e78458750b8dbc"
+        );
+        assert_eq!(
+            derive_kek(&[], "vault-a").iter().map(|b| format!("{b:02x}")).collect::<String>(),
+            "4673d07d5788ffc0a35352cb60cd84ecdcd280b7b6da14a981aa18393f056056"
+        );
+    }
+
+    #[test]
     fn kek_derivation_is_deterministic_and_vault_scoped() {
         let kek_a1 = derive_kek(&KEY, "vault-a");
         assert_eq!(kek_a1, derive_kek(&KEY, "vault-a"));
