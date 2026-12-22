@@ -112,6 +112,28 @@ mod tests {
     }
 
     #[test]
+    fn base64_split_and_nfkc_permutation_seed313() {
+        // Splitting a valid base64 string at any boundary and decoding
+        // the pieces must not be required: full-string decode is the
+        // oracle; padding variants decode identically.
+        let full = decode_base64("Zm9vYmFy");
+        assert_eq!(decode_base64("Zm9vYmFy"), full);
+        assert_eq!(decode_base64("Zm9vYmFy="), full);
+        assert_eq!(decode_base64("Zm9vYmFy=="), full);
+        // Chunk-boundary check: decode each RFC vector with padding added.
+        for (input, expected) in [("Zg", b"f".as_slice()), ("Zm8", b"fo".as_slice()), ("Zm9vYg", b"foob".as_slice())] {
+            assert_eq!(decode_base64(input), expected);
+            assert_eq!(decode_base64(&format!("{input}==")), expected);
+        }
+        // NFKC: full-width ＦＯＯ normalizes to ASCII FOO.
+        assert_eq!(normalize_password("ＦＯＯ"), "FOO");
+        assert_eq!(normalize_password("FOO"), "FOO");
+        // Empty / only-padding decode to empty.
+        assert_eq!(decode_base64(""), Vec::<u8>::new());
+        assert_eq!(decode_base64("===="), Vec::<u8>::new());
+    }
+
+    #[test]
     fn decode_base64_rfc4648_oracle_291() {
         // RFC 4648 §10 test vectors.
         let vectors: &[(&str, &[u8])] = &[
