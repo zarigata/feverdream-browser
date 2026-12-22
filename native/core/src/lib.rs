@@ -2,7 +2,7 @@
 //! app falls back to the TypeScript implementations when the addon is not
 //! built. Every function here is a pure pass-through of the Rust core.
 
-use feverdream_core::{address, crypto, data_keys, doh, scoring, Security};
+use feverdream_core::{address, crypto, data_keys, doh, scoring, sync_merge, Security};
 use napi::Result;
 use napi_derive::napi;
 
@@ -85,6 +85,71 @@ pub fn base32_decode(input: String) -> Result<String> {
     crypto::base32_decode(&input)
         .map(|bytes| hex_encode(&bytes))
         .map_err(|e| napi::Error::from_reason(e))
+}
+
+/// Validate a sync bundle JSON document (feverdream-core::validate_bundle_value).
+/// Returns the canonicalized bundle JSON, or an error.
+#[napi]
+pub fn validate_bundle(json: String) -> Result<String> {
+    let value: serde_json::Value = serde_json::from_str(&json)
+        .map_err(|e| napi::Error::from_reason(format!("Invalid bundle: malformed JSON: {e}")))?;
+    let bundle = sync_merge::validate_bundle_value(&value)
+        .map_err(|e| napi::Error::from_reason(e))?;
+    serde_json::to_string(&serde_json::json!({
+        "schemaVersion": bundle.schema_version,
+        "deviceId": bundle.device_id,
+        "deviceName": bundle.device_name,
+        "generatedAt": bundle.generated_at,
+        "records": bundle.records.iter().map(record_json).collect::<Vec<_>>(),
+        "tombstones": bundle.tombstones.iter().map(|t| serde_json::json!({
+            "collection": t.collection, "recordId": t.record_id, "clock": t.clock, "deletedAt": t.deleted_at,
+        })).collect::<Vec<_>>(),
+    })).map_err(|e| napi::Error::from_reason(e.to_string()))
+}
+
+fn record_json(r: &sync_merge::SyncRecord) -> serde_json::Value {
+    serde_json::json!({
+        "id": r.id, "collection": r.collection, "recordId": r.record_id,
+        "version": r.version, "updatedAt": r.updated_at, "deleted": r.deleted,
+        "clock": r.clock, "ciphertext": r.ciphertext,
+    })
+}
+
+fn record_from_json(v: &serde_json::Value) -> Result<sync_merge::SyncRecord> {
+    let obj = v.as_object().ok_or_else(|| napi::Error::from_reason("record must be an object"))?;
+    let get_str = |k: &str| obj.get(k).and_then(serde_json::Value::as_str).map(str::to_string);
+    let get_i64 = |k: &str| obj.get(k).and_then(serde_json::Value::as_i64);
+    let clock = obj.get("clock").and_then(serde_json::Value::as_object)
+        .map(|m| m.iter().filter_map(|(k, v)| v.as_i64().map(|n| (k.clone(), n))).collect())
+        .unwrap_or_default();
+    Ok(sync_merge::SyncRecord {
+        id: get_str("id").ok_or_else(|| napi::Error::from_reason("missing id"))?,
+        collection: get_str("collection").ok_or_else(|| napi::Error::from_reason("missing collection"))?,
+        record_id: get_str("recordId").ok_or_else(|| napi::Error::from_reason("missing recordId"))?,
+        version: get_i64("version").unwrap_or(1),
+        updated_at: get_i64("updatedAt").unwrap_or(0),
+        deleted: obj.get("deleted").and_then(serde_json::Value::as_bool).unwrap_or(false),
+        clock,
+        ciphertext: get_str("ciphertext").unwrap_or_default(),
+    })
+}
+
+/// Merge a decoded remote bundle (JSON) into local records (JSON array).
+/// Returns `{"merged": [...], "changed": bool}`.
+#[napi]
+pub fn merge_bundle_into_local(local_json: String, bundle_json: String) -> Result<String> {
+    let local: Vec<serde_json::Value> = serde_json::from_str(&local_json)
+        .map_err(|e| napi::Error::from_reason(format!("local records malformed: {e}")))?;
+    let local: Vec<sync_merge::SyncRecord> = local.iter().map(record_from_json).collect::<Result<_>>()?;
+    let bundle_value: serde_json::Value = serde_json::from_str(&bundle_json)
+        .map_err(|e| napi::Error::from_reason(format!("Invalid bundle: malformed JSON: {e}")))?;
+    let bundle = sync_merge::validate_bundle_value(&bundle_value)
+        .map_err(|e| napi::Error::from_reason(e))?;
+    let (merged, changed) = sync_merge::merge_bundle_into_local(&local, &bundle);
+    serde_json::to_string(&serde_json::json!({
+        "merged": merged.iter().map(record_json).collect::<Vec<_>>(),
+        "changed": changed,
+    })).map_err(|e| napi::Error::from_reason(e.to_string()))
 }
 
 fn hex_encode(bytes: &[u8]) -> String {
