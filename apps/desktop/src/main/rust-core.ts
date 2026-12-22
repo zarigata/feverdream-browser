@@ -1,0 +1,33 @@
+// Optional N-API binding for the feverdream-core Rust logic (native/core).
+// Returns null when the addon was not built; callers fall back to the
+// TypeScript implementations, which the parity suite keeps identical.
+import { createRequire } from 'node:module';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+export interface RustCore {
+  isBlockedNav(url: string): boolean;
+  securityForUrl(url: string): 'secure' | 'insecure' | 'internal' | 'unknown';
+  looksLikeUrl(input: string): boolean;
+  domainOf(url: string): string;
+  historyKey(raw: string): string | null;
+  resolveDohUrl(provider: string): string | null;
+  sanitizeDownloadName(filename: string): string;
+  countRules(text: string): number;
+}
+
+let cached: RustCore | null | undefined;
+
+export function rustCore(): RustCore | null {
+  if (cached !== undefined) return cached;
+  try {
+    const here = path.dirname(fileURLToPath(import.meta.url));
+    const require = createRequire(import.meta.url);
+    // dev: src/main -> native/core ; packaged builds fall back gracefully.
+    const addon = require(path.join(here, '../../../native/core/index.cjs')) as RustCore | null;
+    cached = addon && typeof addon.isBlockedNav === 'function' ? addon : null;
+  } catch {
+    cached = null;
+  }
+  return cached;
+}

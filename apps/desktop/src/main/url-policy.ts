@@ -1,5 +1,6 @@
 // Pure navigation policy shared by the tab manager.
 import { parseInternalUrl, isInternalUrl } from '../shared/url';
+import { rustCore } from './rust-core';
 
 export const EXTERNAL_PROTOCOLS = new Set([
   'mailto:',
@@ -30,6 +31,8 @@ export function isExternalProtocol(url: string): boolean {
 
 /** True when a tab navigation should be refused outright. */
 export function isBlockedNav(url: string): boolean {
+  const native = rustCore();
+  if (native) return native.isBlockedNav(url);
   try {
     const u = new URL(url);
     if (HARD_BLOCKED.has(u.protocol)) return true;
@@ -52,6 +55,8 @@ export function sanitizeNavUrl(url: string): string {
 }
 
 export function securityForUrl(url: string): 'secure' | 'insecure' | 'internal' | 'unknown' {
+  const native = rustCore();
+  if (native) return native.securityForUrl(url);
   if (!url) return 'unknown';
   if (isInternalUrl(url)) return 'internal';
   try {
