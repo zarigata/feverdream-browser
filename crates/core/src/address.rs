@@ -481,6 +481,27 @@ mod tests {
     }
 
     #[test]
+    fn port_ipv4_smuggling_boundaries_284() {
+        // Decimal-only: hex / sign / space smuggling rejected (Number('0x50') === 80 in TS).
+        assert!(!valid_port("example.com:0x50"));
+        assert!(!valid_port("example.com:+80"));
+        assert!(!valid_port("example.com: 80"));
+        assert!(!valid_port("example.com:80 "));
+        assert!(!valid_port("example.com:99999999999999999999")); // u32 parse overflow
+        assert!(valid_port("example.com:080")); // leading zeros OK, value 80
+        // IPv4: octet len > 3 rejected even if numeric; 256+ rejected.
+        assert!(!valid_ipv4("1000.1.1.1"));
+        assert!(!valid_ipv4("256.1.1.1"));
+        assert!(valid_ipv4("255.255.255.255"));
+        assert!(!valid_ipv4("1.2.3.04x"));
+        assert!(!valid_ipv4("1..3.4"));
+        // valid_authority: hex port and overflow port rejected, userinfo stripped.
+        assert!(!valid_authority("https://example.com:0x50/"));
+        assert!(!valid_authority("https://user@example.com:99999999999999999999/"));
+        assert!(valid_authority("https://user:pass@example.com:8443/"));
+    }
+
+    #[test]
     fn seeded_host_label_invariants() {
         let mut state: u64 = 2718;
         let mut next = move || {
