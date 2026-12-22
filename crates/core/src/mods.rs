@@ -57,7 +57,11 @@ pub fn is_safe_theme_value(value: &str) -> bool {
         // Trim trailing whitespace; the check is that the segment ENDS
         // with `name` (the char before it, if any, must be whitespace
         // or the segment start, mirroring `\bname\s*\(`).
-        for seg in lower.split('(') {
+        // Only segments *preceding* a '(' can match `name\s*\(`; the last
+        // split segment (no paren after it) must be skipped.
+        let mut segs = lower.split('(').collect::<Vec<_>>();
+        segs.pop();
+        for seg in segs {
             let tail = seg.trim_end();
             let start = tail.len().saturating_sub(name.len());
             if tail.ends_with(name) && (start == 0 || tail.as_bytes()[start - 1].is_ascii_whitespace()) {
