@@ -1,0 +1,10 @@
+[package]
+name = "feverdream-parity"
+version = "0.1.0"
+edition = "2021"
+license = "MPL-2.0"
+description = "TS<->Rust parity harness: JSONL vectors on stdin, JSON results on stdout"
+
+[dependencies]
+feverdream-core = { path = "../core" }
+serde_json = "1"
