@@ -243,6 +243,31 @@ mod tests {
     }
 
     #[test]
+    fn kdf_negative_and_bad_base64_salts_rejected() {
+        let base = KdfParams {
+            algorithm: "argon2id".into(), memory_kib: 64 * 1024, iterations: 3,
+            parallelism: 4, hash_length: 32, salt_b64: "QUJDREVGR0g=".into(),
+        };
+        for field in ["memory", "iterations", "parallelism", "hash"] {
+            let mut q = base.clone();
+            match field {
+                "memory" => q.memory_kib = -1,
+                "iterations" => q.iterations = -1,
+                "parallelism" => q.parallelism = -1,
+                _ => q.hash_length = -1,
+            }
+            assert!(validate_kdf_params(&q).is_err(), "{field} = -1");
+        }
+        // Invalid base64 char truncates the lenient decode below 8 bytes.
+        let mut q = base.clone();
+        q.salt_b64 = "QUJD!EVGR0g=".into();
+        assert!(validate_kdf_params(&q).is_err());
+        let mut q = base;
+        q.salt_b64 = "QUJDREVGR0g".into(); // padding optional: still 8 bytes
+        assert!(validate_kdf_params(&q).is_ok());
+    }
+
+    #[test]
     fn aad_and_constant_time() {
         assert_eq!(record_aad("passwords", "r1", "password", 2), "fd/v1/passwords:r1:password:v2");
         assert_eq!(wrap_aad("v1"), "fd/v1/wrap:v1:v1");
