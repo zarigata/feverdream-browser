@@ -1,6 +1,7 @@
 // Chrome extension packages: CRX2/CRX3 unwrapping, Web Store id parsing,
 // manifest validation and safe archive extraction plans. Pure (no Electron)
 // so every boundary is unit-testable.
+import { createHash } from 'node:crypto';
 import AdmZip from 'adm-zip';
 
 export const MAX_PACKAGE_BYTES = 100 * 1024 * 1024;
@@ -167,9 +168,16 @@ export function planExtraction(zipBuf: Buffer): Result<ExtractionPlan> {
 }
 
 /** Stable directory id for non-store installs: `local-<slug>`. */
+/**
+ * Folder id for a non-store extension. Plain ASCII names keep a readable slug;
+ * names the slug would mangle (non-ASCII, empty, longer than 40) get a short
+ * hash of the full name so different extensions never overwrite each other.
+ */
 export function localExtensionId(name: string): string {
-  const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);
-  return `local-${slug || 'extension'}`;
+  const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+  if (slug && slug.length <= 40 && /^[\x00-\x7f]*$/.test(name)) return `local-${slug}`;
+  const head = slug.slice(0, 31).replace(/-+$/, '') || 'ext';
+  return `local-${head}-${createHash('sha256').update(name).digest('hex').slice(0, 8)}`;
 }
 
 export function isValidExtensionDirId(id: unknown): id is string {

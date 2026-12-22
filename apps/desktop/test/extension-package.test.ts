@@ -118,7 +118,7 @@ describe('extraction plan', () => {
 describe('directory ids', () => {
   it('local ids are slugged and validated', () => {
     expect(localExtensionId('Dark Reader!')).toBe('local-dark-reader');
-    expect(localExtensionId('***')).toBe('local-extension');
+    expect(localExtensionId('***')).toMatch(/^local-ext-[0-9a-f]{8}$/);
     expect(isValidExtensionDirId(localExtensionId('a'.repeat(80)))).toBe(true);
     expect(isValidExtensionDirId(STORE_ID)).toBe(true);
     for (const bad of ['../x', 'local-', 'local-A', '', 42, `local-${'a'.repeat(41)}`]) expect(isValidExtensionDirId(bad)).toBe(false);
