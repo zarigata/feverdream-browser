@@ -50,6 +50,14 @@ describe('preload API gate (real bundles)', () => {
   it('chrome preload still exposes for the chrome view (packaged and dev server)', () => {
     expect(exposed('chrome', 'feverdream://internal/index.html?chrome=1&windowId=w1')).toBe(true);
     expect(exposed('chrome', 'http://localhost:5173/index.html?chrome=1&windowId=w1')).toBe(true);
+    expect(exposed('chrome', 'http://localhost:5173/index.html?rail=1&windowId=w1')).toBe(true);
+    expect(exposed('chrome', 'feverdream://internal/index.html?rail=1&windowId=w1')).toBe(true);
+  });
+  it('chrome preload: exact query params only (no substring matches)', () => {
+    expect(exposed('chrome', 'http://localhost:5173/index.html?xchrome=1')).toBe(false);
+    expect(exposed('chrome', 'http://localhost:5173/index.html?chrome=10')).toBe(false);
+    expect(exposed('chrome', 'http://localhost:5173/index.html?rail=0')).toBe(false);
+    expect(exposed('chrome', 'http://localhost:5173/index.html')).toBe(false);
   });
   it('pure gate truth table', () => {
     const L = (href: string) => { const u = new URL(href); return { protocol: u.protocol, search: u.search, pathname: u.pathname }; };

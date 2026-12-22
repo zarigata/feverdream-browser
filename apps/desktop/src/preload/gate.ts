@@ -11,7 +11,8 @@ export interface PreloadLocation {
 export function shouldExposeApi(loc: PreloadLocation, tabPreload: boolean): boolean {
   if (loc.protocol === 'feverdream:') return true;
   if (tabPreload) return false;
-  return loc.search.includes('chrome=1') || /\/renderer\/index\.html$/.test(loc.pathname);
+  const q = new URLSearchParams(loc.search);
+  return q.get('chrome') === '1' || q.get('rail') === '1' || /\/renderer\/index\.html$/.test(loc.pathname);
 }
 
 const TAB_FLAG = '__feverdreamTabPreload';
