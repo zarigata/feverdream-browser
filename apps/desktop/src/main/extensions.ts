@@ -52,6 +52,14 @@ export class ExtensionsService {
   private readonly state: StateFile<Index>;
   /** Our directory id -> Electron runtime extension id. */
   private readonly loaded = new Map<string, string>();
+  /** Mutations run one at a time: a slow load must not finish after a later disable/remove. */
+  private queue: Promise<unknown> = Promise.resolve();
+
+  private serial<T>(fn: () => Promise<T>): Promise<T> {
+    const run = this.queue.then(fn, fn);
+    this.queue = run.catch(() => undefined);
+    return run;
+  }
   private readonly errors = new Map<string, string>();
 
   constructor(private readonly opts: ExtensionsServiceOptions) {
@@ -138,10 +146,14 @@ export class ExtensionsService {
       return { ok: false, error: `Web Store download failed: ${(err as Error).message}` };
     }
     if (buf.length === 0) return { ok: false, error: 'Extension not available from the Web Store (it may be removed or region-locked)' };
-    return this.installPackage(buf, 'webstore', storeId);
+    return this.serial(() => this.installPackage(buf, 'webstore', storeId));
   }
 
-  async installFromFile(file: string): Promise<ExtensionInstallResult> {
+  installFromFile(file: string): Promise<ExtensionInstallResult> {
+    return this.serial(() => this.installFromFileNow(file));
+  }
+
+  private async installFromFileNow(file: string): Promise<ExtensionInstallResult> {
     let buf: Buffer;
     try {
       const stat = fs.statSync(file);
@@ -153,7 +165,11 @@ export class ExtensionsService {
     return this.installPackage(buf, 'file', null);
   }
 
-  async installFromFolder(folder: string): Promise<ExtensionInstallResult> {
+  installFromFolder(folder: string): Promise<ExtensionInstallResult> {
+    return this.serial(() => this.installFromFolderNow(folder));
+  }
+
+  private async installFromFolderNow(folder: string): Promise<ExtensionInstallResult> {
     let raw: unknown;
     try {
       const manifestPath = path.join(folder, 'manifest.json');
@@ -175,7 +191,11 @@ export class ExtensionsService {
     return this.commit(id, staging, 'folder');
   }
 
-  async remove(id: string): Promise<void> {
+  remove(id: string): Promise<void> {
+    return this.serial(() => this.removeNow(id));
+  }
+
+  private async removeNow(id: string): Promise<void> {
     if (!isValidExtensionDirId(id)) return;
     this.unload(id);
     this.state.update((s) => ({ version: 1, extensions: s.extensions.filter((e) => e.id !== id) }));
@@ -184,7 +204,11 @@ export class ExtensionsService {
     this.emit();
   }
 
-  async setEnabled(id: string, enabled: boolean): Promise<void> {
+  setEnabled(id: string, enabled: boolean): Promise<void> {
+    return this.serial(() => this.setEnabledNow(id, enabled));
+  }
+
+  private async setEnabledNow(id: string, enabled: boolean): Promise<void> {
     const entry = this.state.get().extensions.find((e) => e.id === id);
     if (!entry || entry.enabled === enabled) return;
     this.state.update((s) => ({ version: 1, extensions: s.extensions.map((e) => (e.id === id ? { ...e, enabled } : e)) }));
