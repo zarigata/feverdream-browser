@@ -166,6 +166,26 @@ mod tests {
     const NONCE: [u8; 12] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
 
     #[test]
+    fn seal_string_envelope_shape_matches_ts_format() {
+        // TS sealString: `FD1.<iv_b64>.<ct_b64>.<tag_b64>` with standard
+        // base64 padding retained. Pin the exact field widths and the
+        // open_string round-trip over the boundary lengths 0, 1, 2, 3.
+        for len in [0usize, 1, 2, 3] {
+            let pt: Vec<u8> = (0..len).map(|i| (i + 7) as u8).collect();
+            let env = seal_string(&KEY, std::str::from_utf8(&pt).unwrap_or(""), "fd/v1:shape", &NONCE).unwrap();
+            let parts: Vec<&str> = env.split('.').collect();
+            assert_eq!(parts.len(), 4);
+            assert_eq!(parts[0], "FD1");
+            assert_eq!(parts[1].len(), 16); // 12-byte nonce -> 16 b64 chars, no padding
+            assert_eq!(parts[2].len(), match len { 0 => 0, 1 | 2 => 4, _ => 4 });
+            assert_eq!(parts[3].len(), 24); // 16-byte tag -> 24 b64 chars (== padding)
+            assert!(parts[3].ends_with("=="));
+            let back = open_string(&KEY, &env, "fd/v1:shape").unwrap();
+            assert_eq!(back.as_bytes(), pt.as_slice());
+        }
+    }
+
+    #[test]
     fn b64_decode_lenient_vs_ts_buffer_oracle() {
         // Node Buffer.from(x, 'base64') is lenient: it skips invalid
         // characters and stops at padding. The Rust port currently
