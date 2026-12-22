@@ -112,6 +112,25 @@ mod tests {
     }
 
     #[test]
+    fn fuzzy_tier_ordering_seed287() {
+        // Tier order must be total: exact (1000) > prefix (800) > middle
+        // substring (600) > subsequence (200) > miss (0), for any case form.
+        let text = "github";
+        assert!(fuzzy_score("GITHUB", text) > fuzzy_score("git", text));
+        assert!(fuzzy_score("git", text) > fuzzy_score("it", text)); // prefix 800 > middle 600
+        assert!(fuzzy_score("it", text) > fuzzy_score("ghb", text)); // substring > subsequence
+        assert!(fuzzy_score("ghb", text) > 0.0);
+        assert_eq!(fuzzy_score("xyz", text), 0.0);
+        // Permuted subsequence still matches (order within query preserved),
+        // but a reversed query is a different subsequence -> 0 here.
+        assert!(fuzzy_score("GHB", text) > 0.0);
+        assert_eq!(fuzzy_score("bhg", text), 0.0);
+        // Empty / whitespace query always 0, empty text with non-empty query 0.
+        assert_eq!(fuzzy_score("", text), 0.0);
+        assert_eq!(fuzzy_score("a", ""), 0.0);
+    }
+
+    #[test]
     fn domain_ip_and_two_level_boundaries() {
         assert_eq!(domain_of("https://255.255.255.255/"), "255.255.255.255"); // max octets
         assert_eq!(domain_of("https://256.1.1.1/"), ""); // invalid IPv4 -> Url::parse rejects host
