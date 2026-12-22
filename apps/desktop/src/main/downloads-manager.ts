@@ -24,6 +24,7 @@ interface ActiveDownload {
 export class DownloadManager {
   private readonly ctx: AppContext;
   private readonly active = new Map<string, ActiveDownload>();
+  private readonly retrying = new Set<string>();
   private readonly sessions = new WeakSet<Session>();
   private readonly byUrl = new Map<string, string>();
 
@@ -229,21 +230,21 @@ export class DownloadManager {
     }
   }
 
+  /** A retry starts a new download (will-download routes it back here) that replaces the
+   *  old row. Guarded synchronously: a double click must not start two downloads. */
   async retry(id: string): Promise<void> {
     const existing = this.ctx.downloads.get(id);
-    if (!existing || existing.state === 'progressing' || existing.state === 'paused') return;
+    if (!existing || existing.state === 'progressing' || existing.state === 'paused' || this.retrying.has(id)) return;
+    this.retrying.add(id);
     try {
-      const ses = (await import('electron')).session.defaultSession;
-      const dl = await import('electron').then((m) => m.session.fromPartition('persist:feverdream'));
-      void ses;
-      // Trigger via a new download on the normal session; will-download routes back here.
-      try {
-        dl.downloadURL(existing.url);
-      } catch {
-        /* ignore */
-      }
+      const { session } = await import('electron');
+      session.fromPartition('persist:feverdream').downloadURL(existing.url);
+      this.ctx.downloads.remove(id);
+      this.broadcastAll();
     } catch (err) {
       log.warn('retry failed', (err as Error).message);
+    } finally {
+      this.retrying.delete(id);
     }
   }
 
