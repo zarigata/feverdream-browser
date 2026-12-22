@@ -155,6 +155,43 @@ mod tests {
     }
 
     #[test]
+    fn canonical_key_idna_and_host_parity_with_ts_oracle() {
+        // Golden table from the TS historyKey/bookmarkKey (WHATWG URL) over
+        // non-ASCII hosts, punycode, trailing dots, userinfo, IPv4/IPv6
+        // forms, and percent-encoding.
+        let cases: &[(&str, Option<&str>)] = &[
+            ("https://münchen.de/", Some("https://xn--mnchen-3ya.de/")),
+            ("https://faß.de/", Some("https://xn--fa-hia.de/")),
+            ("https://xn--mnchen-3ya.de/", Some("https://xn--mnchen-3ya.de/")),
+            ("https://EXAMPLE.com/", Some("https://example.com/")),
+            ("https://example.com./", Some("https://example.com./")),
+            ("https://example.com../", Some("https://example.com../")),
+            ("https://user:pass@münchen.de:443/", Some("https://xn--mnchen-3ya.de/")),
+            ("https://m%C3%BCnchen.de/", Some("https://xn--mnchen-3ya.de/")),
+            ("https://bücher.example/", Some("https://xn--bcher-kva.example/")),
+            ("https://例子.测试/", Some("https://xn--fsqu00a.xn--0zwm56d/")),
+            ("https://xn--fsq.xn--j6w193g/", Some("https://xn--fsq.xn--j6w193g/")),
+            ("https://127.0.0.1/", Some("https://127.0.0.1/")),
+            ("https://[::1]/", Some("https://[::1]/")),
+            ("https://[2001:db8::1]:8080/", Some("https://[2001:db8::1]:8080/")),
+            ("https://example.com/%41%42", Some("https://example.com/%41%42")),
+            ("https://example.com/üñïçødé", Some("https://example.com/%C3%BC%C3%B1%C3%AF%C3%A7%C3%B8d%C3%A9")),
+            ("https://example.com/?q=ü", Some("https://example.com/?q=%C3%BC")),
+            ("https://example.com:443/", Some("https://example.com/")),
+            ("http://example.com:443/", Some("http://example.com:443/")),
+            ("https://0x7f.1/", Some("https://127.0.0.1/")),
+            ("https://0177.0.0.1/", Some("https://127.0.0.1/")),
+            ("https://256.1.1.1/", None),
+            ("https://example.com:0/", Some("https://example.com:0/")),
+            ("  https://example.com/  ", Some("https://example.com/")),
+            ("HTTPS://EXAMPLE.COM/Path?Q=1#Frag", Some("https://example.com/Path?Q=1#Frag")),
+        ];
+        for (input, expected) in cases {
+            assert_eq!(history_key(input), expected.map(str::to_string), "input {input:?}");
+        }
+    }
+
+    #[test]
     fn canonical_key_default_port_edges() {
         assert_eq!(history_key("http://example.com:443/"), Some("http://example.com:443/".into())); // non-default for http
         assert_eq!(history_key("https://example.com:80/"), Some("https://example.com:80/".into())); // non-default for https
