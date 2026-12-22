@@ -44,11 +44,13 @@ pub fn clean_sidebar_url(url: &str) -> String {
     canonical_url_key(trimmed).unwrap_or_default()
 }
 
-/// Port of `slugify`.
+/// Port of `slugify`: Unicode lowercase first (so `İ` expands to `i` +
+/// combining dot, matching JS `toLowerCase()`), then ASCII-alphanumeric
+/// runs separated by single dashes.
 pub fn slugify(name: &str) -> String {
     let mut out = String::new();
     let mut pending_dash = false;
-    for c in name.to_ascii_lowercase().chars() {
+    for c in name.to_lowercase().chars() {
         if c.is_ascii_alphanumeric() {
             out.push(c);
             pending_dash = false;
@@ -197,6 +199,68 @@ mod tests {
         ];
         for (input, expected) in cases {
             assert_eq!(decode_entities(input), *expected, "input {input:?}");
+        }
+    }
+
+    #[test]
+    fn slugify_and_escape_html_parity_with_ts_oracle() {
+        // Golden tables generated from the TS implementations in
+        // apps/desktop/src/main/sidebar.ts (slugify) and bookmarks.ts
+        // (escapeHtml) over a fixed corpus incl. leading/trailing separators,
+        // non-ASCII, control chars, and pre-escaped text.
+        let slug_cases: &[(&str, &str)] = &[
+            ("Hello World!", "hello-world"),
+            ("  Hello World!  ", "hello-world"),
+            ("---", "app"),
+            ("", "app"),
+            ("   ", "app"),
+            ("a", "a"),
+            ("café au lait", "caf-au-lait"),
+            ("Café", "caf"),
+            ("naïve façade", "na-ve-fa-ade"),
+            ("a--b", "a-b"),
+            ("--a--", "a"),
+            ("a_b", "a-b"),
+            ("a.b", "a-b"),
+            ("123", "123"),
+            ("3.14", "3-14"),
+            ("hello_world-foo", "hello-world-foo"),
+            ("Émile Zola", "mile-zola"),
+            ("🎉 party", "party"),
+            ("party 🎉", "party"),
+            ("a\tb", "a-b"),
+            ("a\nb", "a-b"),
+            ("a\u{0}b", "a-b"),
+            ("UPPER CASE", "upper-case"),
+            ("a/b/c", "a-b-c"),
+            ("x@y.z", "x-y-z"),
+            ("ßeta", "eta"),
+            ("İstanbul", "i-stanbul"),
+            ("ﬀ ligature", "ligature"),
+            ("hello world!!!", "hello-world"),
+            ("!!!hello!!!", "hello"),
+            ("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"),
+            ("tab\tand\nnewline", "tab-and-newline"),
+        ];
+        for (input, expected) in slug_cases {
+            assert_eq!(slugify(input), *expected, "slugify {input:?}");
+        }
+        let escape_cases: &[(&str, &str)] = &[
+            ("<a & \"b\">", "&lt;a &amp; &quot;b&quot;&gt;"),
+            ("it's", "it&#39;s"),
+            ("&amp;", "&amp;amp;"),
+            ("&lt;", "&amp;lt;"),
+            ("plain", "plain"),
+            ("", ""),
+            ("<script>alert(1)</script>", "&lt;script&gt;alert(1)&lt;/script&gt;"),
+            ("a>b<c", "a&gt;b&lt;c"),
+            ("'\"&<>", "&#39;&quot;&amp;&lt;&gt;"),
+            ("line1\nline2", "line1\nline2"),
+            ("🎉", "🎉"),
+            ("&quot;already&quot;", "&amp;quot;already&amp;quot;"),
+        ];
+        for (input, expected) in escape_cases {
+            assert_eq!(escape_html(input), *expected, "escape_html {input:?}");
         }
     }
 
