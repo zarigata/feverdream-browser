@@ -6,6 +6,7 @@
 //! reference implementation for the security boundary.
 
 pub mod address;
+pub mod crypto;
 pub mod doh;
 pub mod permissions;
 pub mod resolve;

@@ -7,3 +7,4 @@ description = "Pure Rust security/policy core for FeverDream — no Electron, no
 
 [dependencies]
 url = "2"
+sha2 = "0.10"

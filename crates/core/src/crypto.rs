@@ -1,0 +1,207 @@
+//! Pure crypto helpers ported from `packages/crypto/src/index.ts`:
+//! Crockford base32, recovery codes, KDF parameter validation, and AAD
+//! string construction. AES-256-GCM / Argon2id stay in TypeScript until a
+//! Rust crypto backend is wired through the native layer.
+
+use sha2::{Digest, Sha256};
+
+pub const ENVELOPE_PREFIX: &str = "FD1";
+pub const CRYPTO_VERSION: u32 = 1;
+
+const B32_ALPHABET: &[u8] = b"0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+
+/// Port of `base32Encode` (Crockford alphabet, no padding).
+pub fn base32_encode(bytes: &[u8]) -> String {
+    let mut bits = 0u32;
+    let mut value: u32 = 0;
+    let mut out = String::new();
+    for &byte in bytes {
+        value = (value << 8) | byte as u32;
+        bits += 8;
+        while bits >= 5 {
+            out.push(B32_ALPHABET[((value >> (bits - 5)) & 31) as usize] as char);
+            bits -= 5;
+        }
+    }
+    if bits > 0 {
+        out.push(B32_ALPHABET[((value << (5 - bits)) & 31) as usize] as char);
+    }
+    out
+}
+
+/// Port of `base32Decode`: case-insensitive, strips non-alphabet chars.
+pub fn base32_decode(input: &str) -> Result<Vec<u8>, String> {
+    let mut bits = 0u32;
+    let mut value: u32 = 0;
+    let mut out = Vec::new();
+    for ch in input.chars() {
+        let idx = B32_ALPHABET.iter().position(|&b| b as char == ch.to_ascii_uppercase())
+            .ok_or_else(|| "invalid recovery code character".to_string())?;
+        value = (value << 5) | idx as u32;
+        bits += 5;
+        if bits >= 8 {
+            out.push(((value >> (bits - 8)) & 0xff) as u8);
+            bits -= 8;
+        }
+    }
+    Ok(out)
+}
+
+/// Port of `recoveryChecksum`: first 4 chars of base32(SHA-256(secret)[..4]).
+pub fn recovery_checksum(secret: &[u8]) -> String {
+    let hash = Sha256::digest(secret);
+    base32_encode(&hash[..4]).chars().take(4).collect()
+}
+
+/// Port of `generateRecoveryCode` given a secret (randomness stays in TS).
+pub fn format_recovery_code(secret: &[u8]) -> String {
+    let raw = format!("{}{}", base32_encode(secret), recovery_checksum(secret));
+    raw.as_bytes().chunks(4).map(|c| std::str::from_utf8(c).unwrap_or("")).collect::<Vec<_>>().join("-")
+}
+
+/// Port of `parseRecoveryCode`: validates length, secret size, checksum.
+pub fn parse_recovery_code(code: &str) -> Result<Vec<u8>, String> {
+    let clean: String = code.to_ascii_uppercase().chars()
+        .filter(|c| c.is_ascii() && B32_ALPHABET.contains(&(*c as u8)))
+        .collect();
+    if clean.len() != 56 { return Err("invalid recovery code length".into()); }
+    let secret = base32_decode(&clean[..52])?;
+    if secret.len() != 32 { return Err("invalid recovery code".into()); }
+    if recovery_checksum(&secret) != clean[52..56] {
+        return Err("recovery code checksum mismatch".into());
+    }
+    Ok(secret)
+}
+
+#[derive(Debug, PartialEq, Eq, Clone)]
+pub struct KdfParams {
+    pub algorithm: String,
+    pub memory_kib: i64,
+    pub iterations: i64,
+    pub parallelism: i64,
+    pub hash_length: i64,
+    pub salt_b64: String,
+}
+
+const MIN_MEMORY_KIB: i64 = 8 * 1024;
+const MAX_MEMORY_KIB: i64 = 1024 * 1024;
+const MIN_ITERATIONS: i64 = 1;
+const MAX_ITERATIONS: i64 = 64;
+const MIN_PARALLELISM: i64 = 1;
+const MAX_PARALLELISM: i64 = 8;
+const MIN_HASH_LENGTH: i64 = 16;
+const MAX_HASH_LENGTH: i64 = 64;
+
+/// Port of `validateKdfParams`. Salt must be base64 decoding to 8..=64 bytes.
+pub fn validate_kdf_params(kdf: &KdfParams) -> Result<(), String> {
+    if kdf.algorithm != "argon2id" { return Err("unsupported KDF algorithm".into()); }
+    if !(MIN_MEMORY_KIB..=MAX_MEMORY_KIB).contains(&kdf.memory_kib) { return Err("invalid KDF memory parameter".into()); }
+    if !(MIN_ITERATIONS..=MAX_ITERATIONS).contains(&kdf.iterations) { return Err("invalid KDF iterations parameter".into()); }
+    if !(MIN_PARALLELISM..=MAX_PARALLELISM).contains(&kdf.parallelism) { return Err("invalid KDF parallelism parameter".into()); }
+    if !(MIN_HASH_LENGTH..=MAX_HASH_LENGTH).contains(&kdf.hash_length) { return Err("invalid KDF hash length".into()); }
+    let salt = decode_base64_lenient(&kdf.salt_b64);
+    if !(8..=64).contains(&salt.len()) { return Err("invalid KDF salt".into()); }
+    Ok(())
+}
+
+/// Lenient base64 byte-length check (standard alphabet, padding optional).
+/// Only the decoded length matters for validation; full decoding is the
+/// TS layer's job.
+fn decode_base64_lenient(input: &str) -> Vec<u8> {
+    // Estimate decoded length: 4 base64 chars -> 3 bytes, minus padding.
+    let stripped = input.trim_end_matches('=');
+    let mut out = Vec::new();
+    let mut acc: u32 = 0;
+    let mut bits = 0;
+    for b in stripped.bytes() {
+        let Some(v) = b64_value(b) else { return out };
+        acc = (acc << 6) | v;
+        bits += 6;
+        if bits >= 8 {
+            bits -= 8;
+            out.push(((acc >> bits) & 0xff) as u8);
+        }
+    }
+    out
+}
+
+fn b64_value(b: u8) -> Option<u32> {
+    match b {
+        b'A'..=b'Z' => Some((b - b'A') as u32),
+        b'a'..=b'z' => Some((b - b'a') as u32 + 26),
+        b'0'..=b'9' => Some((b - b'0') as u32 + 52),
+        b'+' => Some(62),
+        b'/' => Some(63),
+        _ => None,
+    }
+}
+
+pub fn record_aad(collection: &str, record_id: &str, field: &str, version: u32) -> String {
+    format!("fd/v1/{collection}:{record_id}:{field}:v{version}")
+}
+pub fn wrap_aad(vault_id: &str) -> String { format!("fd/v1/wrap:v1:{vault_id}") }
+pub fn recovery_aad(vault_id: &str) -> String { format!("fd/v1/recovery:v1:{vault_id}") }
+
+/// Constant-time comparison (port of `constantTimeEqual`).
+pub fn constant_time_equal(a: &[u8], b: &[u8]) -> bool {
+    if a.len() != b.len() { return false; }
+    let mut diff = 0u8;
+    for (x, y) in a.iter().zip(b) { diff |= x ^ y; }
+    diff == 0
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn base32_roundtrip() {
+        for bytes in [vec![], vec![0u8], vec![1, 2, 3], vec![0xff; 32]] {
+            assert_eq!(base32_decode(&base32_encode(&bytes)).unwrap(), bytes);
+        }
+        assert_eq!(base32_encode(&[0x00]), "00");
+    }
+
+    #[test]
+    fn recovery_code_roundtrip() {
+        let secret: Vec<u8> = (0..32u8).collect();
+        let code = format_recovery_code(&secret);
+        assert_eq!(code.len(), 69); // 56 chars + 13 dashes
+        assert_eq!(parse_recovery_code(&code).unwrap(), secret);
+        assert!(parse_recovery_code("AAAA").is_err());
+        let mut tampered = code.clone();
+        tampered.replace_range(0..1, "Z");
+        assert!(parse_recovery_code(&tampered).is_err());
+    }
+
+    #[test]
+    fn kdf_validation_boundaries() {
+        let ok = KdfParams {
+            algorithm: "argon2id".into(),
+            memory_kib: 64 * 1024, iterations: 3, parallelism: 4,
+            hash_length: 32, salt_b64: "QUJDREVGR0g=" .into(), // 8 bytes
+        };
+        assert!(validate_kdf_params(&ok).is_ok());
+        let mut bad = ok.clone();
+        bad.memory_kib = 8 * 1024 - 1;
+        assert!(validate_kdf_params(&bad).is_err());
+        let mut bad = ok.clone();
+        bad.iterations = 65;
+        assert!(validate_kdf_params(&bad).is_err());
+        let mut bad = ok.clone();
+        bad.algorithm = "argon2i".into();
+        assert!(validate_kdf_params(&bad).is_err());
+        let mut bad = ok;
+        bad.salt_b64 = "QQ==".into(); // 1 byte
+        assert!(validate_kdf_params(&bad).is_err());
+    }
+
+    #[test]
+    fn aad_and_constant_time() {
+        assert_eq!(record_aad("passwords", "r1", "password", 2), "fd/v1/passwords:r1:password:v2");
+        assert_eq!(wrap_aad("v1"), "fd/v1/wrap:v1:v1");
+        assert!(constant_time_equal(b"abc", b"abc"));
+        assert!(!constant_time_equal(b"abc", b"abd"));
+        assert!(!constant_time_equal(b"abc", b"abcd"));
+    }
+}
