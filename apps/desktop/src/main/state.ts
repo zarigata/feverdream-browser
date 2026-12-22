@@ -43,7 +43,10 @@ export class StateFile<T extends object> {
     } catch (err) {
       log.warn(`failed to read ${path.basename(this.filePath)}:`, (err as Error).message);
       // The next write replaces the file, so keep the unreadable copy for recovery.
-      try { fs.copyFileSync(this.filePath, `${this.filePath}.corrupt`); } catch { /* unreadable or not a file */ }
+      // The oldest backup is the likeliest to hold real user data: never overwrite it.
+      const slots = [`${this.filePath}.corrupt`, `${this.filePath}.corrupt.1`, `${this.filePath}.corrupt.2`];
+      const slot = slots.find((p) => !fs.existsSync(p)) ?? slots[slots.length - 1];
+      try { fs.copyFileSync(this.filePath, slot); } catch { /* unreadable or not a file */ }
       this.value = { ...this.defaults };
     }
     return this.value;
