@@ -128,7 +128,7 @@ export function parseLocalDnsRules(text: unknown): LocalDnsParse {
         continue;
       }
       if (rules.length >= MAX_LOCAL_DNS_RULES) {
-        errors.push({ line: i + 1, reason: `rule limit (${MAX_LOCAL_DNS_RULES}) reached` });
+        errors.push({ line: i + 1, reason: `rule limit (${MAX_LOCAL_DNS_RULES}) reached; this and later hosts ignored` });
         return { rules, errors };
       }
       seen.add(host);
