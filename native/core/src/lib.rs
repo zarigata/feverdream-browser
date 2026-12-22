@@ -242,6 +242,26 @@ pub fn parse_recovery_code(code: String) -> Result<String> {
         .map_err(|e| napi::Error::from_reason(e))
 }
 
+/// Open an `FD1.iv.ct.tag` envelope as raw bytes, returning plaintext hex.
+#[napi]
+pub fn open_bytes_hex(key_hex: String, envelope: String, aad: String) -> Result<String> {
+    let parts: Vec<&str> = envelope.split('.').collect();
+    if parts.len() != 4 || parts[0] != crypto::ENVELOPE_PREFIX {
+        return Err(napi::Error::from_reason("unsupported envelope"));
+    }
+    let env = seal::Envelope {
+        v: crypto::CRYPTO_VERSION,
+        alg: "A256GCM".into(),
+        iv: parts[1].into(),
+        ct: parts[2].into(),
+        tag: parts[3].into(),
+    };
+    let key = decode_hex(&key_hex)?;
+    seal::open_bytes(&key, &env, &aad)
+        .map(|b| encode_hex(&b))
+        .map_err(|e| napi::Error::from_reason(e))
+}
+
 /// Format a hex secret as a recovery code (56 base32 chars, 4-char groups).
 #[napi]
 pub fn format_recovery_code(secret_hex: String) -> Result<String> {

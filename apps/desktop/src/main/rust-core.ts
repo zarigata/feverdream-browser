@@ -26,6 +26,7 @@ export interface RustCore {
   wrapVek(vekHex: string, masterKeyHex: string, vaultId: string, nonceHex: string): string;
   parseRecoveryCode(code: string): string;
   formatRecoveryCode(secretHex: string): string;
+  openBytesHex(keyHex: string, envelope: string, aad: string): string;
 }
 
 let cached: RustCore | null | undefined;

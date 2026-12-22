@@ -6,6 +6,7 @@ import path from 'node:path';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { rustCore } from './rust-core';
 import {
+  base32Encode,
   createRecoverySlot,
   createVaultBootstrap,
   deriveMasterKey,
@@ -597,7 +598,27 @@ export class VaultServiceImpl implements VaultServiceContract {
     } else {
       parseRecoveryCode(recoveryCode);
     }
-    const vek = await unwrapVekWithRecovery(recoveryCode, meta.recovery, meta.vaultId);
+    let vek: Buffer;
+    if (core) {
+      try {
+        // Rust-first recovery unwrap: parse code, derive Argon2id key from
+        // the normalized base32 secret, open the slot envelope as bytes.
+        const secretHex = core.parseRecoveryCode(recoveryCode);
+        const normalizedB32 = base32Encode(Buffer.from(secretHex, 'hex'));
+        const kdf = meta.recovery.kdf;
+        const keyHex = core.deriveMasterKey(
+          normalizedB32, kdf.algorithm, kdf.memoryKiB, kdf.iterations,
+          kdf.parallelism, kdf.hashLength, kdf.salt,
+        );
+        const fd1 = `FD1.${meta.recovery.iv}.${meta.recovery.ct}.${meta.recovery.tag}`;
+        vek = Buffer.from(core.openBytesHex(keyHex, fd1, meta.recovery.aad), 'hex');
+      } catch (err) {
+        console.warn('[vault] rust recovery unwrap failed, falling back to TS:', (err as Error).message);
+        vek = await unwrapVekWithRecovery(recoveryCode, meta.recovery, meta.vaultId);
+      }
+    } else {
+      vek = await unwrapVekWithRecovery(recoveryCode, meta.recovery, meta.vaultId);
+    }
     const kdf = makeKdfParams();
     const masterKey = await this.deriveMasterKeyRustFirst(newPassword, kdf);
     try {
