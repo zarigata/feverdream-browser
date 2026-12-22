@@ -107,12 +107,27 @@ pub fn looks_like_url(input: &str) -> bool {
         return valid_ipv4(value) && valid_port(value);
     }
     if host_only.eq_ignore_ascii_case("localhost") { return valid_port(value); }
-    // host-like / single-word domain: at least one dot + TLD of >= 2 letters.
-    if let Some(dot) = host_only.rfind('.') {
-        let tld = &host_only[dot + 1..];
-        if tld.len() >= 2 && tld.bytes().all(|b| b.is_ascii_alphabetic()) && !is_bare_tld(value) {
-            return valid_port(value);
-        }
+    // host-like / single-word domain: TS HOSTLIKE_RE / SINGLE_WORD_DOMAIN_RE
+    // require every label to start and end alphanumeric, contain only
+    // alphanumerics or interior hyphens, and the TLD to be >= 2 letters.
+    // The earlier version only checked the TLD, accepting `exa_mple.com`,
+    // `-example.com`, `example-.com` and `a..com`.
+    let labels: Vec<&str> = host_only.split('.').collect();
+    // TS has two regexes: HOSTLIKE_RE (multi-label) requires every label to
+    // start and end alphanumeric; SINGLE_WORD_DOMAIN_RE (exactly one dot)
+    // allows a trailing hyphen in the first label.
+    let label_ok = |l: &str, strict_end: bool| {
+        !l.is_empty()
+            && l.as_bytes().first().is_some_and(u8::is_ascii_alphanumeric)
+            && (!strict_end || l.as_bytes().last().is_some_and(u8::is_ascii_alphanumeric))
+            && l.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+    };
+    if labels.len() >= 2
+        && labels[..labels.len() - 1].iter().all(|l| label_ok(l, labels.len() > 2))
+        && labels.last().is_some_and(|tld| tld.len() >= 2 && tld.bytes().all(|b| b.is_ascii_alphabetic()))
+        && !is_bare_tld(value)
+    {
+        return valid_port(value);
     }
     false
 }
