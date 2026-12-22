@@ -69,6 +69,39 @@ mod tests {
     }
 
     #[test]
+    fn sanitize_and_ext_parity_with_ts_oracle() {
+        // Golden table from the TS sanitize chain + path.extname in
+        // apps/desktop/src/main/security.ts::uniqueDownloadPath.
+        let cases: &[(&str, &str, &str)] = &[
+            ("f.zip", "f.zip", ".zip"),
+            (".zip", "zip", ""),
+            ("..zip", "zip", ""),
+            ("...hidden.zip", "hidden.zip", ".zip"),
+            ("a..b.zip", "a..b.zip", ".zip"),
+            ("f.", "f.", "."),
+            ("f..", "f..", "."),
+            ("archive.tar.gz", "archive.tar.gz", ".gz"),
+            ("noext", "noext", ""),
+            ("a/b.zip", "a_b.zip", ".zip"),
+            ("a\\b.zip", "a_b.zip", ".zip"),
+            ("", "download", ""),
+            ("   ", "download", ""),
+            ("..", "download", ""),
+            (".", "download", ""),
+            ("f\u{0}.zip", "f.zip", ".zip"),
+            ("/", "_", ""),
+            ("\\", "_", ""),
+            ("  f.zip  ", "f.zip", ".zip"),
+            (".hidden", "hidden", ""),
+            ("trailing. ", "trailing.", "."),
+        ];
+        for (input, expected_safe, expected_ext) in cases {
+            assert_eq!(sanitize_download_name(input), *expected_safe, "sanitize {input:?}");
+            assert_eq!(ext_of(expected_safe), *expected_ext, "ext_of {expected_safe:?}");
+        }
+    }
+
+    #[test]
     fn free_name_returned_as_is() {
         let exists = set_exists(&[]);
         assert_eq!(unique_download_path("/d", "f.zip", exists, 0, &mut 0), "/d/f.zip");
