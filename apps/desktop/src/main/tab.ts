@@ -320,7 +320,12 @@ export class Tab extends EventEmitter<TabEvents> {
       const active = h.getActiveIndex();
       const i = active - 1;
       const errorDoc = h.getEntryAtIndex(active)?.url ?? '';
-      if (i >= 0 && errorDoc.includes('feverdream%3A%2F%2Ferror') && h.getEntryAtIndex(i)?.url === failedUrl && h.removeEntryAtIndex(i)) this.emitChange();
+      if (i < 0 || !errorDoc.includes('feverdream%3A%2F%2Ferror') || h.getEntryAtIndex(i)?.url !== failedUrl || !h.removeEntryAtIndex(i)) return;
+      // A failed "Try again" leaves the previous copy of this same error page underneath.
+      while (h.getActiveIndex() > 0 && h.getEntryAtIndex(h.getActiveIndex() - 1)?.url === errorDoc && h.removeEntryAtIndex(h.getActiveIndex() - 1)) {
+        /* drop stacked duplicates */
+      }
+      this.emitChange();
     } catch {
       /* history API unavailable */
     }

@@ -80,4 +80,16 @@ describe('error page history: Back skips the failed entry (variation 74)', () =>
     wc.commit('https://c.example/');
     expect(wc.entries.map((u) => (u.startsWith('feverdream://internal') ? 'ERROR' : u))).toEqual(['https://a.example/', 'https://b.example/', 'ERROR', 'ERROR', 'https://c.example/']);
   });
+  it('repeated failing "Try again" does not stack error pages; a different failure is kept (variation 76)', async () => {
+    const { wc } = newTab();
+    wc.commit('https://a.example/');
+    for (let k = 0; k < 4; k++) { wc.fail('https://down.example/'); await flush(); }
+    const tag = (u: string) => (u.startsWith('feverdream://internal') ? (u.includes('down2') ? 'ERR2' : 'ERR') : u);
+    expect(wc.entries.map(tag)).toEqual(['https://a.example/', 'ERR']);
+    wc.fail('https://down2.example/');
+    await flush();
+    expect(wc.entries.map(tag)).toEqual(['https://a.example/', 'ERR', 'ERR2']);
+    expect(wc.active).toBe(2);
+  });
 });
+
