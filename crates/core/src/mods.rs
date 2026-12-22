@@ -209,6 +209,39 @@ mod tests {
     }
 
     #[test]
+    fn rel_path_and_entry_oracle_311() {
+        // Independent oracle: rel-path safety.
+        assert!(is_safe_rel_path("a/b/c.css"));
+        assert!(is_safe_rel_path("a-b_c/d.txt"));
+        assert!(!is_safe_rel_path(""));
+        assert!(!is_safe_rel_path("/a"));
+        assert!(!is_safe_rel_path("\\a"));
+        assert!(!is_safe_rel_path("C:/a"));
+        assert!(!is_safe_rel_path("c:\\a"));
+        assert!(!is_safe_rel_path("../a"));
+        assert!(!is_safe_rel_path("a/../b"));
+        assert!(!is_safe_rel_path("a/./b"));
+        assert!(!is_safe_rel_path("a//b"));
+        assert!(!is_safe_rel_path("a/"));
+        assert!(!is_safe_rel_path("a\0b"));
+        assert!(is_safe_rel_path("a..b/c")); // ".." only as a full segment
+        // normalize_entry_name: TS `/^\.\/+/` single-run semantics.
+        assert_eq!(normalize_entry_name("./x.css"), "x.css");
+        assert_eq!(normalize_entry_name(".//x.css"), "x.css");
+        assert_eq!(normalize_entry_name("././x.css"), "./x.css");
+        assert_eq!(normalize_entry_name("..//x.css"), "..//x.css");
+        assert_eq!(normalize_entry_name("dir\\file.css"), "dir/file.css");
+        assert_eq!(normalize_entry_name("x.css"), "x.css");
+        // ext_of: Node path.extname semantics.
+        assert_eq!(ext_of("a/b.CSS"), ".css");
+        assert_eq!(ext_of(".css"), "");
+        assert_eq!(ext_of("a."), ".");
+        assert_eq!(ext_of("a"), "");
+        assert_eq!(ext_of("dir.with.dots/file"), "");
+        assert_eq!(ext_of("a.tar.GZ"), ".gz");
+    }
+
+    #[test]
     fn theme_value_length_and_control_boundaries_297() {
         assert!(is_safe_theme_value(&"x".repeat(199)));
         assert!(is_safe_theme_value(&"x".repeat(200))); // exactly at cap
