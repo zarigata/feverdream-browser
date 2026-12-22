@@ -162,6 +162,57 @@ mod tests {
     const NONCE: [u8; 12] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
 
     #[test]
+    fn seeded_seal_open_sequences_with_tamper_invariants() {
+        // LCG seed 141: 50 seal/open events, plaintext lengths 0..=300,
+        // rotating nonce and AAD. Invariants: round-trip identity, and
+        // any single-field tamper (iv/ct/tag flip, wrong AAD, wrong key)
+        // must fail decryption.
+        let mut s: u64 = 141;
+        let mut next = move || {
+            s = s.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (s >> 33) as u32
+        };
+        let mut seen_lengths: Vec<usize> = Vec::new();
+        for _ in 0..50 {
+            let len = (next() % 301) as usize;
+            seen_lengths.push(len);
+            let pt: Vec<u8> = (0..len).map(|_| (next() & 0xff) as u8).collect();
+            let mut nonce = [0u8; NONCE_LEN];
+            for b in &mut nonce { *b = (next() & 0xff) as u8; }
+            let aad = format!("fd/v1:seq-{}", next() % 7);
+            let env = seal_bytes(&KEY, &pt, &aad, &nonce).expect("seal");
+            assert_eq!(open_bytes(&KEY, &env, &aad).expect("open"), pt);
+            // Wrong AAD and wrong key must fail.
+            assert!(open_bytes(&KEY, &env, "fd/v1:wrong").is_err());
+            let mut wrong_key = KEY;
+            wrong_key[0] ^= 1;
+            assert!(open_bytes(&wrong_key, &env, &aad).is_err());
+            // Single-character flip in each base64 field must fail.
+            for field in ["iv", "ct", "tag"] {
+                let mut tampered = env.clone();
+                let target = match field {
+                    "iv" => &mut tampered.iv,
+                    "ct" => &mut tampered.ct,
+                    _ => &mut tampered.tag,
+                };
+                if !target.is_empty() {
+                    let mut bytes = target.as_bytes().to_vec();
+                    bytes[0] = if bytes[0] == b'A' { b'B' } else { b'A' };
+                    *target = String::from_utf8(bytes).unwrap();
+                }
+                assert!(open_bytes(&KEY, &tampered, &aad).is_err(), "tampered {field} accepted");
+            }
+        }
+        assert!(*seen_lengths.iter().max().unwrap() >= 250);
+        // Explicit boundary lengths the random stream may skip.
+        for len in [0usize, 1, 2, 3, 255, 256, 300] {
+            let pt: Vec<u8> = (0..len).map(|i| (i * 7 + 1) as u8).collect();
+            let env = seal_bytes(&KEY, &pt, "fd/v1:boundary", &NONCE).expect("seal");
+            assert_eq!(open_bytes(&KEY, &env, "fd/v1:boundary").expect("open"), pt);
+        }
+    }
+
+    #[test]
     fn seal_open_roundtrip() {
         let env = seal_bytes(&KEY, b"hello vault", "fd/v1:test", &NONCE).unwrap();
         assert_eq!(env.v, 1);
