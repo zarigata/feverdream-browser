@@ -351,3 +351,17 @@ export function restorableUrl(url: string): string {
     return url;
   }
 }
+
+/** Error details for the error page, which tabs load as index.internal.html?url=feverdream%3A%2F%2Ferror%3F… */
+export function errorPageInfo(search: string): { url: string; code: string; desc: string } {
+  let params = new URLSearchParams(search);
+  const logical = params.get('url');
+  if (logical && /^feverdream:\/\/error\b/i.test(logical)) {
+    try {
+      params = new URL(logical).searchParams;
+    } catch {
+      /* keep the outer params */
+    }
+  }
+  return { url: params.get('url') || '', code: params.get('code') || '-105', desc: params.get('desc') || 'ERR_NAME_NOT_RESOLVED' };
+}

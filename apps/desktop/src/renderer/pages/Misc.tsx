@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ExternalLink, Info, Shield, Keyboard, Upload, Scale, AlertTriangle, CheckCircle2, Globe, Loader2 } from 'lucide-react';
 import { fd } from '../lib/fd';
+import { errorPageInfo } from '../../shared/url';
 import { BackForward, InlineToast, useInlineToast } from './shared';
 
 export function AboutPage() {
@@ -372,10 +373,7 @@ export function LicensesPage() {
 }
 
 export function ErrorPage() {
-  const params = new URLSearchParams(location.search);
-  const code = params.get('code') || '-105';
-  const desc = params.get('desc') || 'ERR_NAME_NOT_RESOLVED';
-  const url = params.get('url') || '';
+  const { url, code, desc } = errorPageInfo(location.search);
   return (
     <div className="page narrow">
       <div className="card empty" style={{ padding: '56px 24px' }}>
@@ -384,7 +382,7 @@ export function ErrorPage() {
         <p className="muted" style={{ maxWidth: 460, margin: '6px auto 14px' }}>
           {url ? (
             <>
-              <span className="mono">{url}</span> could not be loaded.{' '}
+              <span className="mono" style={{ overflowWrap: 'anywhere' }}>{url}</span> could not be loaded.{' '}
             </>
           ) : null}
           Check the address for typos, your internet connection, or try again.
@@ -396,7 +394,7 @@ export function ErrorPage() {
           <button className="btn primary" onClick={() => history.back()}>
             Go back
           </button>
-          <button className="btn" onClick={() => location.reload()}>
+          <button className="btn" onClick={() => (/^https?:\/\//i.test(url) ? location.assign(url) : location.reload())}>
             Try again
           </button>
           <button className="btn ghost" onClick={() => void fd.tabs.create({ url: 'feverdream://newtab' })}>
