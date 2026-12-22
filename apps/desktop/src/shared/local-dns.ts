@@ -119,14 +119,41 @@ export function parseLocalDnsRules(text: unknown): LocalDnsParse {
  * matching MAP, so exact hosts go first, then wildcards from most to least
  * specific; ties keep the user's order.
  */
-export function toHostResolverRules(rules: LocalDnsRule[]): string {
-  const ranked = rules
+function compiledRules(rules: LocalDnsRule[]): string[] {
+  return rules
     .map((r, i) => ({ r, i, wild: r.host.startsWith('*.'), depth: r.host.split('.').length }))
-    .sort((a, b) => Number(a.wild) - Number(b.wild) || (a.wild ? b.depth - a.depth : 0) || a.i - b.i);
-  return ranked
+    .sort((a, b) => Number(a.wild) - Number(b.wild) || (a.wild ? b.depth - a.depth : 0) || a.i - b.i)
     .map(({ r }) => {
       const target = r.target === null ? NOT_FOUND : r.target.includes(':') ? `[${r.target}]` : r.target;
       return `MAP ${r.host} ${target}`;
-    })
-    .join(', ');
+    });
+}
+
+export function toHostResolverRules(rules: LocalDnsRule[]): string {
+  return compiledRules(rules).join(', ');
+}
+
+/**
+ * Chromium copies --host-resolver-rules onto the network service's command
+ * line, so the value must stay under the OS argument limits (Windows ~32K
+ * chars for the whole command line, Linux 128 KiB per argument).
+ */
+export function hostResolverRulesBudget(platform: string): number {
+  if (platform === 'win32') return 24_000;
+  if (platform === 'linux') return 120_000;
+  return 400_000;
+}
+
+/** Keeps the highest-priority rules that fit in `maxChars`. */
+export function fitHostResolverRules(rules: LocalDnsRule[], maxChars: number): { value: string; kept: number; dropped: number } {
+  const all = compiledRules(rules);
+  let length = 0;
+  let kept = 0;
+  for (const entry of all) {
+    const next = length + (kept ? 2 : 0) + entry.length;
+    if (next > maxChars) break;
+    length = next;
+    kept++;
+  }
+  return { value: all.slice(0, kept).join(', '), kept, dropped: all.length - kept };
 }

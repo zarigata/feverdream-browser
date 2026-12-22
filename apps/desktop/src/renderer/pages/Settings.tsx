@@ -20,10 +20,10 @@ import {
   FileArchive,
 } from 'lucide-react';
 import type { ClearBrowsingDataOptions, FilterList, InstalledExtension, Settings } from '@shared/types';
-import { fd } from '../lib/fd';
+import { fd, hostPlatform } from '../lib/fd';
 import { THEMES, resolveThemeId, themeDef } from '../lib/themes';
 import { DOH_PROVIDERS, resolveDohUrl } from '@shared/doh';
-import { parseLocalDnsRules } from '@shared/local-dns';
+import { fitHostResolverRules, hostResolverRulesBudget, parseLocalDnsRules } from '@shared/local-dns';
 import { BackForward, InlineToast, useInlineToast } from './shared';
 
 type TabId = 'appearance' | 'privacy' | 'shields' | 'extensions' | 'passwords' | 'sync' | 'search' | 'downloads' | 'performance' | 'advanced' | 'about';
@@ -453,6 +453,7 @@ function LocalDnsCard({ s, update }: { s: Settings; update: (p: Partial<Settings
   const dirty = draft !== s.localDnsRules;
   const needsRestart = applied.enabled !== s.localDnsEnabled || (s.localDnsEnabled && applied.rules !== s.localDnsRules);
   const blocked = parsed.rules.filter((r) => r.target === null).length;
+  const overBudget = useMemo(() => fitHostResolverRules(parsed.rules, hostResolverRulesBudget(hostPlatform() ?? 'darwin')).dropped, [parsed]);
 
   return (
     <>
@@ -476,6 +477,11 @@ function LocalDnsCard({ s, update }: { s: Settings; update: (p: Partial<Settings
               {parsed.rules.length} rule{parsed.rules.length === 1 ? '' : 's'} ({blocked} blocked, {parsed.rules.length - blocked} mapped)
               {parsed.errors.length > 0 && ` · ${parsed.errors.length} skipped`}
             </div>
+            {overBudget > 0 && (
+              <div className="faint" style={{ fontSize: 12, color: 'var(--fd-danger, #ff6b6b)' }}>
+                {overBudget} rule{overBudget === 1 ? '' : 's'} won't apply: the list is too long for this system. Wildcards like *.example.com cover many hosts in one rule.
+              </div>
+            )}
             {parsed.errors.slice(0, 5).map((e) => (
               <div key={`${e.line}-${e.reason}`} className="faint" style={{ fontSize: 12, color: 'var(--fd-danger, #ff6b6b)' }}>
                 Line {e.line}: {e.reason}

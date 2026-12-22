@@ -38,7 +38,7 @@ import { configureSessionHardening, wirePermissionPrompts } from './security';
 import { createPendingRegistry } from './permissions-pending';
 import { APP_ID, APP_NAME, APP_URL, DEFAULT_SETTINGS, INTERNAL_PAGE_URLS } from '../shared/defaults';
 import { resolveDohUrl } from '../shared/doh';
-import { parseLocalDnsRules, toHostResolverRules } from '../shared/local-dns';
+import { parseLocalDnsRules, fitHostResolverRules, hostResolverRulesBudget } from '../shared/local-dns';
 import { IPC } from '../shared/ipc';
 import type { AppContext } from './contracts';
 import type { EngineInfo, ShieldCounters } from '../shared/types';
@@ -95,8 +95,9 @@ function applyLocalDns(settings: EarlySettings): void {
   if (!settings.localDnsEnabled) return;
   const { rules, errors } = parseLocalDnsRules(settings.localDnsRules);
   if (errors.length) log.warn(`local DNS: ${errors.length} invalid rule line(s) skipped`);
-  const switchValue = toHostResolverRules(rules);
-  if (switchValue) app.commandLine.appendSwitch('host-resolver-rules', switchValue);
+  const fit = fitHostResolverRules(rules, hostResolverRulesBudget(process.platform));
+  if (fit.dropped) log.warn(`local DNS: ${fit.dropped} rule(s) over the ${process.platform} command-line budget were not applied`);
+  if (fit.value) app.commandLine.appendSwitch('host-resolver-rules', fit.value);
 }
 
 function applyDoh(settings: { dohEnabled: boolean; dohProvider: string; dohStrict: boolean }): void {
