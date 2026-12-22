@@ -287,7 +287,7 @@ mod tests {
         assert_eq!(categorize(None, None, "/ad", "image"), ShieldCategory::Ads); // word-boundary arm
         assert_eq!(categorize(None, None, "x/ad", "image"), ShieldCategory::Ads);
         assert_eq!(categorize(None, None, "/adsb", "image"), ShieldCategory::Trackers); // no following digit/_/-/slash
-        assert_eq!(categorize(None, None, "/adsb/", "image"), ShieldCategory::Ads); // trailing slash
+        assert_eq!(categorize(None, None, "/adsb/", "image"), ShieldCategory::Trackers); // TS regex backtracks: [sbv]? takes 's', then 'b' blocks; retry without it, 's' blocks -> no match
         assert_eq!(categorize(None, None, "/ad_", "image"), ShieldCategory::Ads);
         assert_eq!(categorize(None, None, "/ad-", "image"), ShieldCategory::Ads);
         assert_eq!(categorize(None, None, "/a", "image"), ShieldCategory::Trackers); // too short
