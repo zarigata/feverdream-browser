@@ -42,6 +42,80 @@ pub fn resolve_doh_url(provider: String) -> Option<String> {
 }
 
 #[napi]
+pub fn is_public_https_url(value: String) -> bool {
+    feverdream_core::filters::is_public_https_url(&value)
+}
+
+#[napi]
+pub fn declares_oversize(content_length: Option<String>) -> bool {
+    feverdream_core::filters::declares_oversize(content_length.as_deref())
+}
+
+#[napi]
+pub fn sanitize_list_id(id: String) -> String {
+    feverdream_core::filters::sanitize_list_id(&id)
+}
+
+#[napi]
+pub fn normalize_entry_name(raw: String) -> String {
+    feverdream_core::mods::normalize_entry_name(&raw)
+}
+
+#[napi]
+pub fn is_safe_rel_path(rel: String) -> bool {
+    feverdream_core::mods::is_safe_rel_path(&rel)
+}
+
+#[napi]
+pub fn is_safe_theme_value(value: String) -> bool {
+    feverdream_core::mods::is_safe_theme_value(&value)
+}
+
+#[napi]
+pub fn is_valid_mod_id(id: String) -> bool {
+    feverdream_core::mods::is_valid_mod_id(&id)
+}
+
+#[napi]
+pub fn is_valid_mod_version(version: String) -> bool {
+    feverdream_core::mods::is_valid_mod_version(&version)
+}
+
+#[napi]
+pub fn is_valid_theme_key(key: String) -> bool {
+    feverdream_core::mods::is_valid_theme_key(&key)
+}
+
+#[napi]
+pub fn map_resource_type(type_: Option<String>) -> String {
+    feverdream_core::shields::map_resource_type(type_.as_deref()).into()
+}
+
+#[napi]
+pub fn normalize_origin(input: Option<String>) -> String {
+    feverdream_core::shields::normalize_origin(input.as_deref())
+}
+
+#[napi]
+pub fn is_same_site(a: String, b: String) -> bool {
+    feverdream_core::shields::is_same_site(&a, &b)
+}
+
+#[napi]
+pub fn categorize(meta_category_key: Option<String>, meta_category_name: Option<String>, filter_text: String, request_type: String) -> String {
+    match feverdream_core::shields::categorize(
+        meta_category_key.as_deref(),
+        meta_category_name.as_deref(),
+        &filter_text,
+        &request_type,
+    ) {
+        feverdream_core::shields::ShieldCategory::Ads => "ads".into(),
+        feverdream_core::shields::ShieldCategory::Trackers => "trackers".into(),
+        feverdream_core::shields::ShieldCategory::Scripts => "scripts".into(),
+    }
+}
+
+#[napi]
 pub fn sanitize_download_name(filename: String) -> String {
     feverdream_core::download::sanitize_download_name(&filename)
 }

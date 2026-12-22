@@ -66,7 +66,12 @@ pub fn categorize(
     filter_text: &str,
     request_type: &str,
 ) -> ShieldCategory {
-    if let (Some(key), Some(name)) = (meta_category_key, meta_category_name) {
+    // TS: `if (meta?.category)` — presence of a category object is enough;
+    // missing key/name interpolate as the literal string "undefined".
+    // N-API callers pass both or neither in practice, but match TS anyway.
+    if meta_category_key.is_some() || meta_category_name.is_some() {
+        let key = meta_category_key.unwrap_or("undefined");
+        let name = meta_category_name.unwrap_or("undefined");
         let combined = format!("{key} {name}").to_ascii_lowercase();
         if combined.contains("advert") || contains_word(&combined, "ad") || contains_word(&combined, "ads") {
             return ShieldCategory::Ads;
@@ -78,10 +83,37 @@ pub fn categorize(
         "doubleclick", "googlesyndication", "adsystem", "adservice", "adnxs",
         "advert", "banner", "sponsor", "promo",
     ];
-    if ad_markers.iter().any(|m| line.contains(m)) || contains_word(&line, "ad") || contains_word(&line, "ads") {
+    // TS regex also matches `/ad[sbv]?[\d/_-]` (path segments like /ads/1,
+    // /ad/, /adsb/) and `(^|[^a-z])ads?([^a-z]|$)` — word-boundary ads? at
+    // either end, which `contains_word` already covers for standalone
+    // tokens; the path-segment arm needs a dedicated scan.
+    if ad_markers.iter().any(|m| line.contains(m))
+        || contains_word(&line, "ad") || contains_word(&line, "ads")
+        || has_ad_path_segment(&line)
+    {
         return ShieldCategory::Ads;
     }
     if request_type == "script" { ShieldCategory::Scripts } else { ShieldCategory::Trackers }
+}
+
+/// Port of the TS `/ad[sbv]?[\d/_-]/` arm: `/ad`, `/ads`, `/adb`, `/adv`
+/// immediately followed by a digit, `/`, `_`, or `-`.
+fn has_ad_path_segment(line: &str) -> bool {
+    let bytes = line.as_bytes();
+    let mut i = 0;
+    while i + 2 < bytes.len() {
+        if bytes[i] == b'/' && bytes[i + 1] == b'a' && bytes[i + 2] == b'd' {
+            let mut j = i + 3;
+            if j < bytes.len() && matches!(bytes[j], b's' | b'b' | b'v') { j += 1; }
+            if j < bytes.len() && matches!(bytes[j], b'0'..=b'9' | b'/' | b'_' | b'-') {
+                return true;
+            }
+            i = j;
+            continue;
+        }
+        i += 1;
+    }
+    false
 }
 
 fn contains_word(haystack: &str, word: &str) -> bool {
