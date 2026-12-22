@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 
 vi.mock('../src/main/logger', () => ({ log: { warn: vi.fn(), error: vi.fn(), info: vi.fn(), debug: vi.fn() } }));
-const { Db } = await import('../src/main/db');
+const { Db, integrityMarkerPath } = await import('../src/main/db');
 
 const dirs: string[] = [];
 afterEach(() => { for (const d of dirs.splice(0)) fs.rmSync(d, { recursive: true, force: true }); });
@@ -24,25 +24,32 @@ function populated() {
   return p;
 }
 
-describe('valid header + damaged pages is quarantined at open, not left failing every query (variation 78)', () => {
+describe('valid header + damaged pages: flagged on first failing query, quarantined on next start (variations 78/80)', () => {
   for (const seed of [78, 7878, 787878]) {
-    it(`seed ${seed}: garbage second half -> byte-identical backup, fresh working DB`, () => {
+    it(`seed ${seed}: garbage second half -> marker -> next open quarantines, keeps the file, fresh DB works`, () => {
       const p = populated();
       const buf = fs.readFileSync(p);
       const rnd = mulberry32(seed);
       for (let i = Math.floor(buf.length / 2); i < buf.length; i++) buf[i] = Math.floor(rnd() * 256);
       fs.writeFileSync(p, buf);
-      const db = new Db(p);
-      expect(db.quarantinedBackup, 'quarantined').toMatch(/\.corrupt-\d+-\d+$/);
-      expect(fs.readFileSync(db.quarantinedBackup!).equals(buf), 'backup is the damaged file, untouched').toBe(true);
-      expect(db.get<{ n: number }>('SELECT COUNT(*) AS n FROM bookmarks')?.n).toBe(0);
-      db.run("INSERT INTO meta (key, value) VALUES ('probe', '1')");
-      expect(db.get<{ value: string }>("SELECT value FROM meta WHERE key = 'probe'")?.value).toBe('1');
-      db.close();
+      const marker = integrityMarkerPath(p);
+      const s1 = new Db(p);
+      expect(s1.quarantinedBackup, 'no full check on a normal boot').toBeNull();
+      expect(() => s1.all('SELECT * FROM bookmarks ORDER BY sort_order')).toThrow(/malformed/);
+      expect(fs.existsSync(marker), 'corruption flagged for next start').toBe(true);
+      s1.close();
+      const s2 = new Db(p);
+      expect(s2.quarantinedBackup, 'quarantined on next start').toMatch(/\.corrupt-\d+-\d+$/);
+      expect(fs.existsSync(s2.quarantinedBackup!)).toBe(true);
+      expect(fs.existsSync(marker), 'marker cleared').toBe(false);
+      expect(s2.get<{ n: number }>('SELECT COUNT(*) AS n FROM bookmarks')?.n).toBe(0);
+      s2.run("INSERT INTO meta (key, value) VALUES ('probe', '1')");
+      s2.close();
+      expect(new Db(p).quarantinedBackup, 'third start is normal').toBeNull();
     });
   }
 
-  it('a healthy populated database is never quarantined (5 reopens)', () => {
+  it('a healthy populated database is never flagged or quarantined (5 reopens); a stale marker is cleared after a passing check', () => {
     const p = populated();
     for (let k = 0; k < 5; k++) {
       const db = new Db(p);
@@ -50,6 +57,12 @@ describe('valid header + damaged pages is quarantined at open, not left failing 
       expect(db.get<{ n: number }>('SELECT COUNT(*) AS n FROM bookmarks')?.n).toBe(3000);
       db.close();
     }
+    fs.writeFileSync(integrityMarkerPath(p), 'stale');
+    const db = new Db(p);
+    expect(db.quarantinedBackup).toBeNull();
+    expect(db.get<{ n: number }>('SELECT COUNT(*) AS n FROM bookmarks')?.n).toBe(3000);
+    db.close();
+    expect(fs.existsSync(integrityMarkerPath(p))).toBe(false);
     expect(fs.readdirSync(path.dirname(p)).filter((f) => f.includes('corrupt'))).toEqual([]);
   });
 });

@@ -160,14 +160,22 @@ interface OpenedDb {
   quarantined: string | null;
 }
 
+/** Written when a query hits corruption; the next open runs the full page check. */
+export const integrityMarkerPath = (dbPath: string) => `${dbPath}.needs-check`;
+
 function openDb(dbPath: string): OpenedDb {
+  // A valid header with damaged pages opens fine and only fails on later
+  // queries. quick_check reads every page (~0.5 ms/MB on each boot), so it
+  // only runs after a session flagged corruption, before anything writes.
+  const marker = integrityMarkerPath(dbPath);
+  let fullCheck = fs.existsSync(marker);
   const setup = (): DatabaseSync => {
     const raw = new DatabaseSync(dbPath);
     try {
-      // A valid header with damaged pages opens fine and only fails on later
-      // queries, forever; check before anything writes to it.
-      const check = raw.prepare('PRAGMA quick_check(1)').get() as { quick_check?: string } | undefined;
-      if (check?.quick_check !== 'ok') throw new Error(`database disk image is malformed (quick_check: ${check?.quick_check ?? 'no result'})`);
+      if (fullCheck) {
+        const check = raw.prepare('PRAGMA quick_check(1)').get() as { quick_check?: string } | undefined;
+        if (check?.quick_check !== 'ok') throw new Error(`database disk image is malformed (quick_check: ${check?.quick_check ?? 'no result'})`);
+      }
       raw.exec('PRAGMA journal_mode = WAL;');
       raw.exec('PRAGMA synchronous = NORMAL;');
       raw.exec('PRAGMA busy_timeout = 3000;');
@@ -181,8 +189,14 @@ function openDb(dbPath: string): OpenedDb {
     }
   };
 
+  const clearMarker = () => {
+    fullCheck = false;
+    fs.rmSync(marker, { force: true });
+  };
   try {
-    return { raw: setup(), quarantined: null };
+    const raw = setup();
+    clearMarker();
+    return { raw, quarantined: null };
   } catch (err) {
     if (!isCorruptionError(err)) throw err;
     // Preserve the unreadable database (and its WAL/SHM sidecars) instead of
@@ -207,6 +221,7 @@ function openDb(dbPath: string): OpenedDb {
       }
     }
     log.warn(`database at ${path.basename(dbPath)} was unreadable (${(err as Error).message}); moved to ${path.basename(backup)} and starting with a fresh database`);
+    clearMarker();
     return { raw: setup(), quarantined: backup };
   }
 }
@@ -214,6 +229,8 @@ function openDb(dbPath: string): OpenedDb {
 export class Db {
   readonly raw: DatabaseSync;
   readonly quarantinedBackup: string | null;
+  private readonly markerPath: string;
+  private flagged = false;
   private stmtCache = new Map<string, ReturnType<DatabaseSync['prepare']>>();
 
   constructor(dbPath: string) {
@@ -221,6 +238,7 @@ export class Db {
     const opened = openDb(dbPath);
     this.raw = opened.raw;
     this.quarantinedBackup = opened.quarantined;
+    this.markerPath = integrityMarkerPath(dbPath);
     log.debug('sqlite ready at', dbPath);
   }
 
@@ -233,25 +251,42 @@ export class Db {
     return s;
   }
 
+  private guard<T>(fn: () => T): T {
+    try {
+      return fn();
+    } catch (err) {
+      if (!this.flagged && isCorruptionError(err)) {
+        this.flagged = true;
+        try {
+          fs.writeFileSync(this.markerPath, new Date().toISOString());
+          log.warn(`database corruption detected (${(err as Error).message}); it will be checked and recovered on next start`);
+        } catch {
+          /* best-effort */
+        }
+      }
+      throw err;
+    }
+  }
+
   get<T = Record<string, unknown>>(sql: string, ...params: unknown[]): T | undefined {
-    return this.stmt(sql).get(...(params as never[])) as T | undefined;
+    return this.guard(() => this.stmt(sql).get(...(params as never[])) as T | undefined);
   }
 
   all<T = Record<string, unknown>>(sql: string, ...params: unknown[]): T[] {
-    return this.stmt(sql).all(...(params as never[])) as T[];
+    return this.guard(() => this.stmt(sql).all(...(params as never[])) as T[]);
   }
 
   run(sql: string, ...params: unknown[]): { changes: number; lastInsertRowid: number } {
-    const res = this.stmt(sql).run(...(params as never[]));
+    const res = this.guard(() => this.stmt(sql).run(...(params as never[])));
     return { changes: Number(res.changes ?? 0), lastInsertRowid: Number(res.lastInsertRowid ?? 0) };
   }
 
   /** Synchronous transaction helper (node:sqlite has no built-in one). */
   tx<T>(fn: () => T): T {
-    this.raw.exec('BEGIN IMMEDIATE');
+    this.guard(() => this.raw.exec('BEGIN IMMEDIATE'));
     try {
       const result = fn();
-      this.raw.exec('COMMIT');
+      this.guard(() => this.raw.exec('COMMIT'));
       return result;
     } catch (err) {
       try {
