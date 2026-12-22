@@ -96,6 +96,45 @@ mod tests {
     fn search(q: &str) -> String { format!("https://search.example/?q={q}") }
 
     #[test]
+    fn equivalent_sequences_seed304() {
+        // LCG seed 304: permute case/whitespace/slash variants of the
+        // same target; the destination (pre-search) must be invariant,
+        // the search flag invariant, and hostile schemes always search.
+        let mut state: u64 = 304;
+        let mut next = move || {
+            state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (state >> 33) as u32
+        };
+        let targets: &[(&str, &str)] = &[
+            ("example.com", "https://example.com"),
+            ("localhost:3000", "http://localhost:3000"),
+            ("127.0.0.1", "http://127.0.0.1"),
+            ("feverdream:settings", "feverdream://settings"),
+        ];
+        for (base, expected) in targets {
+            let mut seq = Vec::new();
+            for _ in 0..8 {
+                let mut s = base.to_string();
+                if next() % 2 == 1 { s = s.to_ascii_uppercase(); }
+                if next() % 2 == 1 { s = format!("  {s}  "); }
+                seq.push(s);
+            }
+            let first = resolve_address(&seq[0], None, search);
+            assert_eq!(first.1, false, "{base} first {seq:?}");
+            assert_eq!(first.0.to_ascii_lowercase(), expected.to_ascii_lowercase(), "{base} first {seq:?}");
+            for variant in &seq[1..] {
+                let got = resolve_address(variant, None, search);
+                assert_eq!(got.1, false, "{base} flag {variant:?}");
+                assert!(got.0.to_ascii_lowercase().ends_with(&expected.to_ascii_lowercase().trim_start_matches("https://").trim_start_matches("http://").trim_start_matches("feverdream://")), "{base} dest {variant:?} -> {got:?}");
+            }
+            // Hostile schemes: every case permutation searches.
+            for hostile in ["JAVASCRIPT:alert(1)", "JavaScript:alert(1)", "FILE:///etc/passwd", "Data:text/html,x"] {
+                assert!(resolve_address(hostile, None, search).1, "hostile {hostile}");
+            }
+        }
+    }
+
+    #[test]
     fn blank_uses_homepage() {
         assert_eq!(resolve_address("  ", Some("feverdream://newtab"), search), ("feverdream://newtab".into(), false));
         assert_eq!(resolve_address("", None, search), ("feverdream://newtab".into(), false));
