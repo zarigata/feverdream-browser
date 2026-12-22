@@ -9,6 +9,7 @@ pub mod doh;
 pub mod download;
 pub mod filters;
 pub mod scoring;
+pub mod settings;
 pub mod shields;
 
 pub const EXTERNAL_PROTOCOLS: &[&str] = &[

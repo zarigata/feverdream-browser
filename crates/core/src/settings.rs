@@ -1,0 +1,97 @@
+//! Pure settings primitives ported from `apps/desktop/src/main/settings.ts`.
+//! The full `Settings` struct stays TypeScript for now; these are the
+//! validation/clamping decisions every normalization depends on.
+
+/// Port of `num`: finite numbers only, otherwise the fallback.
+pub fn num(value: Option<f64>, fallback: f64) -> f64 {
+    value.filter(|v| v.is_finite()).unwrap_or(fallback)
+}
+
+/// Port of `clamp`: fallback for non-finite, bounded to [min, max],
+/// optionally floored to an integer.
+pub fn clamp(value: Option<f64>, min: f64, max: f64, fallback: f64, integer: bool) -> f64 {
+    let bounded = num(value, fallback).clamp(min, max);
+    if integer { bounded.floor() } else { bounded }
+}
+
+/// Port of `bool`: only actual booleans are honored.
+pub fn bool_value(value: Option<bool>, fallback: bool) -> bool {
+    value.unwrap_or(fallback)
+}
+
+/// Port of `str`: only actual strings are honored.
+pub fn str_value<'a>(value: Option<&'a str>, fallback: &'a str) -> &'a str {
+    value.unwrap_or(fallback)
+}
+
+/// Port of `enumStr`: value must be in the allowed set.
+pub fn enum_str<'a>(value: Option<&'a str>, allowed: &[&'a str], fallback: &'a str) -> &'a str {
+    match value {
+        Some(v) if allowed.contains(&v) => v,
+        _ => fallback,
+    }
+}
+
+/// Port of `safePageUrl`: only feverdream://, http(s):// and about:blank
+/// survive; everything else (script/data/file schemes, blanks unless
+/// allowed) falls back.
+pub fn safe_page_url(value: Option<&str>, fallback: &str, allow_empty: bool) -> String {
+    let Some(value) = value else { return fallback.to_string() };
+    let trimmed = value.trim();
+    if trimmed.is_empty() {
+        return if allow_empty { String::new() } else { fallback.to_string() };
+    }
+    let lower = trimmed.to_ascii_lowercase();
+    if lower.starts_with("feverdream://") || lower.starts_with("http://") || lower.starts_with("https://") || lower == "about:blank" {
+        trimmed.to_string()
+    } else {
+        fallback.to_string()
+    }
+}
+
+/// Port of the `customCss` bound: cap at 100,000 characters.
+pub fn bound_custom_css(css: &str) -> String {
+    css.chars().take(100_000).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn clamp_bounds_and_fallbacks() {
+        assert_eq!(clamp(Some(2.0), 0.0, 1.0, 0.5, false), 1.0);
+        assert_eq!(clamp(Some(-1.0), 0.0, 1.0, 0.5, false), 0.0);
+        assert_eq!(clamp(Some(0.25), 0.0, 1.0, 0.5, false), 0.25);
+        assert_eq!(clamp(None, 0.0, 1.0, 0.5, false), 0.5);
+        assert_eq!(clamp(Some(f64::NAN), 0.0, 1.0, 0.5, false), 0.5);
+        assert_eq!(clamp(Some(f64::INFINITY), 0.0, 1.0, 0.5, false), 0.5);
+        assert_eq!(clamp(Some(1.9), 0.0, 1440.0, 0.0, true), 1.0);
+        assert_eq!(clamp(Some(2000.0), 0.0, 1440.0, 0.0, true), 1440.0);
+    }
+
+    #[test]
+    fn enum_only_allowed_values() {
+        assert_eq!(enum_str(Some("compact"), &["comfortable", "compact"], "comfortable"), "compact");
+        assert_eq!(enum_str(Some("huge"), &["comfortable", "compact"], "comfortable"), "comfortable");
+        assert_eq!(enum_str(None, &["comfortable"], "comfortable"), "comfortable");
+    }
+
+    #[test]
+    fn page_urls_are_safe() {
+        assert_eq!(safe_page_url(Some("https://example.com/"), "feverdream://newtab", false), "https://example.com/");
+        assert_eq!(safe_page_url(Some("feverdream://settings"), "feverdream://newtab", false), "feverdream://settings");
+        assert_eq!(safe_page_url(Some("about:blank"), "feverdream://newtab", false), "about:blank");
+        assert_eq!(safe_page_url(Some("file:///etc/passwd"), "feverdream://newtab", false), "feverdream://newtab");
+        assert_eq!(safe_page_url(Some("javascript:alert(1)"), "feverdream://newtab", false), "feverdream://newtab");
+        assert_eq!(safe_page_url(Some(""), "feverdream://newtab", true), "");
+        assert_eq!(safe_page_url(Some(""), "feverdream://newtab", false), "feverdream://newtab");
+        assert_eq!(safe_page_url(None, "feverdream://newtab", false), "feverdream://newtab");
+    }
+
+    #[test]
+    fn css_bounded() {
+        assert_eq!(bound_custom_css("a{}").len(), 3);
+        assert_eq!(bound_custom_css(&"x".repeat(150_000)).chars().count(), 100_000);
+    }
+}
