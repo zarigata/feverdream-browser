@@ -282,6 +282,20 @@ mod tests {
     }
 
     #[test]
+    fn ad_path_segment_end_of_string_289() {
+        // Loop guard `i + 2 < len` — "/ad" needs at least 3 bytes.
+        assert_eq!(categorize(None, None, "/ad", "image"), ShieldCategory::Ads); // word-boundary arm
+        assert_eq!(categorize(None, None, "x/ad", "image"), ShieldCategory::Ads);
+        assert_eq!(categorize(None, None, "/adsb", "image"), ShieldCategory::Trackers); // no following digit/_/-/slash
+        assert_eq!(categorize(None, None, "/adsb/", "image"), ShieldCategory::Ads); // trailing slash
+        assert_eq!(categorize(None, None, "/ad_", "image"), ShieldCategory::Ads);
+        assert_eq!(categorize(None, None, "/ad-", "image"), ShieldCategory::Ads);
+        assert_eq!(categorize(None, None, "/a", "image"), ShieldCategory::Trackers); // too short
+        assert_eq!(categorize(None, None, "/", "image"), ShieldCategory::Trackers);
+        assert_eq!(categorize(None, None, "", "image"), ShieldCategory::Trackers);
+    }
+
+    #[test]
     fn metadata_partial_and_case() {
         assert_eq!(categorize(Some("advertising"), None, "", "image"), ShieldCategory::Ads);
         assert_eq!(categorize(None, Some("Ads"), "", "image"), ShieldCategory::Ads);
