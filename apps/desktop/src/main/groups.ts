@@ -10,8 +10,22 @@ interface GroupRow {
   collapsed: number;
 }
 
+const DEFAULT_NAME = 'Group';
+const DEFAULT_COLOR = '#ff5d8f';
+const HEX_COLOR = /^#[0-9a-fA-F]{6}$/;
+
+function cleanName(name: unknown): string {
+  return (typeof name === 'string' ? name.trim().slice(0, 40) : '') || DEFAULT_NAME;
+}
+
+function cleanColor(color: unknown): string {
+  const c = typeof color === 'string' ? color.trim() : '';
+  return HEX_COLOR.test(c) ? c : DEFAULT_COLOR;
+}
+
+/** Rows written by older builds or damaged on disk get the same rules as create(). */
 function rowToGroup(row: GroupRow): TabGroup {
-  return { id: row.id, name: row.name, color: row.color, collapsed: !!row.collapsed };
+  return { id: row.id, name: cleanName(row.name), color: cleanColor(row.color), collapsed: !!row.collapsed };
 }
 
 export interface GroupsRepoOptions {
@@ -46,14 +60,7 @@ export class GroupsRepo implements GroupsRepoContract {
 
   create(name: string, color: string): TabGroup {
     const id = randomUUID();
-    const cleanName = typeof name === 'string' ? name.trim().slice(0, 40) : '';
-    const cleanColor = typeof color === 'string' ? color.trim() : '';
-    const group: TabGroup = {
-      id,
-      name: cleanName || 'Group',
-      color: /^#[0-9a-fA-F]{6}$/.test(cleanColor) ? cleanColor : '#ff5d8f',
-      collapsed: false,
-    };
+    const group: TabGroup = { id, name: cleanName(name), color: cleanColor(color), collapsed: false };
     this.db.run(
       'INSERT INTO tab_groups (id, name, color, collapsed) VALUES (?, ?, ?, 0)',
       group.id,
@@ -70,9 +77,9 @@ export class GroupsRepo implements GroupsRepoContract {
   ): TabGroup | null {
     const current = this.get(groupId);
     if (!current) return null;
-    const nextName = typeof patch.name === 'string' && patch.name.trim() ? patch.name.trim().slice(0, 40) : current.name;
+    const nextName = typeof patch.name === 'string' && patch.name.trim() ? cleanName(patch.name) : current.name;
     const nextColor =
-      typeof patch.color === 'string' && /^#[0-9a-fA-F]{6}$/.test(patch.color.trim()) ? patch.color.trim() : current.color;
+      typeof patch.color === 'string' && HEX_COLOR.test(patch.color.trim()) ? patch.color.trim() : current.color;
     const next: TabGroup = {
       ...current,
       name: nextName,

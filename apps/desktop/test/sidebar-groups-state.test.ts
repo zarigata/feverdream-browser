@@ -74,8 +74,9 @@ describe('groups corrupt-row tolerance', () => {
     expect(groups).toHaveLength(1);
     expect(groups[0].name).toBe('Work');
     expect(groups[0].collapsed).toBe(true); // !!7
-    // update() with a bad color keeps the current (stored) color
-    expect(repo.update('g1', { color: 'still-bad' })?.color).toBe('not-a-color');
+    // a damaged stored color reads back as the default; a bad patch keeps it
+    expect(groups[0].color).toBe('#ff5d8f');
+    expect(repo.update('g1', { color: 'still-bad' })?.color).toBe('#ff5d8f');
     expect(repo.update('g1', { color: '#00ff00' })?.color).toBe('#00ff00');
   });
 
