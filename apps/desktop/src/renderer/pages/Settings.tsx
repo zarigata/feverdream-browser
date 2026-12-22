@@ -478,12 +478,12 @@ function LocalDnsCard({ s, update }: { s: Settings; update: (p: Partial<Settings
               {parsed.errors.length > 0 && ` · ${parsed.errors.length} skipped`}
             </div>
             {overBudget > 0 && (
-              <div className="faint" style={{ fontSize: 12, color: 'var(--fd-danger, #ff6b6b)' }}>
+              <div className="faint" style={{ fontSize: 12, color: 'var(--fd-bad)' }}>
                 {overBudget} rule{overBudget === 1 ? '' : 's'} won't apply: the list is too long for this system. Wildcards like *.example.com cover many hosts in one rule.
               </div>
             )}
             {parsed.errors.slice(0, 5).map((e) => (
-              <div key={`${e.line}-${e.reason}`} className="faint" style={{ fontSize: 12, color: 'var(--fd-danger, #ff6b6b)' }}>
+              <div key={`${e.line}-${e.reason}`} className="faint" style={{ fontSize: 12, color: 'var(--fd-bad)' }}>
                 Line {e.line}: {e.reason}
               </div>
             ))}
@@ -703,7 +703,7 @@ function ExtensionsSection({ show }: { show: (t: string, k?: 'info' | 'success' 
                       {x.name} <span className="faint mono" style={{ fontSize: 12 }}>{x.version}</span>
                     </div>
                     {x.description && <div className="faint" style={{ fontSize: 12, overflowWrap: 'anywhere' }}>{x.description}</div>}
-                    {x.error && <div style={{ fontSize: 12, color: 'var(--fd-danger, #ff6b6b)' }}>Failed to load: {x.error}</div>}
+                    {x.error && <div style={{ fontSize: 12, color: 'var(--fd-bad)' }}>Failed to load: {x.error}</div>}
                   </td>
                   <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
                     <Switch label={`Enable ${x.name}`} on={x.enabled} onChange={(v) => void fd.extensions.setEnabled(x.id, v)} />
