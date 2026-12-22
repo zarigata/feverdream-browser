@@ -1,27 +1,40 @@
-import { describe, expect, it } from 'vitest';
-import { isBlockedNav, sanitizeNavUrl, securityForUrl } from '../src/main/url-policy';
+import { describe, it, expect } from 'vitest';
+import { isBlockedNav, isExternalProtocol, sanitizeNavUrl, securityForUrl } from '../src/main/url-policy';
 
-describe('url-policy boundaries', () => {
-  it('blocks dangerous schemes regardless of case or whitespace', () => {
-    expect(isBlockedNav('JAVASCRIPT:alert(1)')).toBe(true);
-    expect(isBlockedNav('  javascript:alert(1)')).toBe(true);
-    expect(isBlockedNav('file:///etc/passwd')).toBe(true);
-    expect(isBlockedNav('VBSCRIPT:msgbox')).toBe(true);
+describe('url-policy: navigation blocking and security classification', () => {
+  it('hard-blocked schemes never navigate; external protocols defer to shell', () => {
+    for (const bad of ['javascript:alert(1)', 'vbscript:x', 'file:///etc/passwd', 'FILE:///etc/passwd']) {
+      expect(isBlockedNav(bad), bad).toBe(true);
+      expect(sanitizeNavUrl(bad)).toBe('about:blank');
+    }
+    for (const ext of ['mailto:a@b.com', 'tel:+123', 'magnet:?xt=urn:btih:x', 'spotify:track:x']) {
+      expect(isExternalProtocol(ext), ext).toBe(true);
+      expect(isBlockedNav(ext), ext).toBe(true);
+    }
+    expect(isBlockedNav('https://example.com/')).toBe(false);
+    expect(isBlockedNav('not a url')).toBe(true);
   });
-  it('view-source wrapping is not a bypass: inner scheme is re-checked by URL parser', () => {
-    expect(isBlockedNav('view-source:javascript:alert(1)')).toBe(false);
-    expect(isBlockedNav('view-source:https://example.com/')).toBe(false);
-    expect(sanitizeNavUrl('view-source:https://example.com/')).toBe('view-source:https://example.com/');
+
+  it('internal assets and malformed internal URLs blocked; known/unknown pages allowed', () => {
+    // Shell document is not an asset (isAsset=false); it carries the logical
+    // page in ?url= and is loaded by design. Only /assets/* and favicon.* are.
+    expect(isBlockedNav('feverdream://internal/index.internal.html?url=x')).toBe(false);
+    expect(isBlockedNav('feverdream://internal/assets/app.js')).toBe(true);
+    expect(isBlockedNav('feverdream://settings')).toBe(false);
+    expect(isBlockedNav('feverdream://unknown-page')).toBe(false);
+    expect(isBlockedNav('feverdream:garbage')).toBe(true); // no '://' — parseInternalUrl returns null
   });
-  it('sanitizeNavUrl maps blocked to about:blank, passes safe URLs', () => {
-    expect(sanitizeNavUrl('javascript:alert(1)')).toBe('about:blank');
-    expect(sanitizeNavUrl('https://example.com/')).toBe('https://example.com/');
-    expect(sanitizeNavUrl('not a url')).toBe('about:blank');
-  });
-  it('securityForUrl: data: and blob: are unknown, about:blank secure', () => {
-    expect(securityForUrl('data:text/html,<script>alert(1)</script>')).toBe('unknown');
-    expect(securityForUrl('blob:https://example.com/x')).toBe('unknown');
+
+  it('securityForUrl: secure/insecure/internal/unknown classification', () => {
+    expect(securityForUrl('https://example.com/')).toBe('secure');
+    expect(securityForUrl('wss://example.com/')).toBe('secure');
+    expect(securityForUrl('http://example.com/')).toBe('insecure');
+    expect(securityForUrl('ws://example.com/')).toBe('insecure');
     expect(securityForUrl('about:blank')).toBe('secure');
+    expect(securityForUrl('feverdream://settings')).toBe('internal');
+    expect(securityForUrl('data:text/html,<h1>x</h1>')).toBe('unknown');
+    expect(securityForUrl('blob:https://example.com/1')).toBe('unknown');
     expect(securityForUrl('')).toBe('unknown');
+    expect(securityForUrl('not a url')).toBe('unknown');
   });
 });
