@@ -109,16 +109,18 @@ export class WindowManager implements WindowManagerContract {
   /* ------------------------------ windows ------------------------------- */
 
   private initialBounds(): { x?: number; y?: number; width: number; height: number } {
-    const saved = this.windowStateFile.get();
-    const width = Math.max(940, saved.width || 1320);
-    const height = Math.max(600, saved.height || 860);
-    if (typeof saved.x === 'number' && typeof saved.y === 'number') {
-      const displays = screen.getAllDisplays();
-      const visible = displays.some((d) => {
+    const saved = this.windowStateFile.get() as Partial<Record<keyof PersistedWindowState, unknown>> | null;
+    const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? Math.round(v) : undefined);
+    const width = Math.max(940, num(saved?.width) || 1320);
+    const height = Math.max(600, num(saved?.height) || 860);
+    const x = num(saved?.x);
+    const y = num(saved?.y);
+    if (x !== undefined && y !== undefined) {
+      const display = screen.getAllDisplays().find((d) => {
         const a = d.workArea;
-        return saved.x! + 120 > a.x && saved.x! < a.x + a.width - 120 && saved.y! + 80 > a.y && saved.y! < a.y + a.height - 80;
+        return x + 120 > a.x && x < a.x + a.width - 120 && y + 80 > a.y && y < a.y + a.height - 80;
       });
-      if (visible) return { x: saved.x, y: saved.y, width, height };
+      if (display) return { x, y, width: Math.min(width, display.workArea.width), height: Math.min(height, display.workArea.height) };
     }
     const primary = screen.getPrimaryDisplay().workArea;
     return { width: Math.min(width, primary.width), height: Math.min(height, primary.height) };
