@@ -207,6 +207,7 @@ export class Tab extends EventEmitter<TabEvents> {
 
     wc.on('did-stop-loading', () => {
       this.loading = false;
+      this.revertToCommittedUrl();
       this.emitChange();
     });
 
@@ -348,6 +349,19 @@ export class Tab extends EventEmitter<TabEvents> {
     } catch {
       /* load failures are surfaced via did-fail-load */
     }
+  }
+
+  /** navigate() shows the target URL optimistically; a load that is stopped or
+   *  aborted before committing must not leave that URL over the page still shown. */
+  private revertToCommittedUrl(): void {
+    const committed = this.webContents?.getURL?.() ?? '';
+    if (!committed || this.url.startsWith('feverdream://error')) return;
+    const logical = logicalInternalUrl(committed);
+    const url = logical ? logical.url : committed;
+    if (url === this.url || url.startsWith('feverdream://error')) return;
+    this.url = url;
+    this.security = securityForUrl(url);
+    this.updateCanGo();
   }
 
   private onUrlCommitted(committedUrl: string): void {
