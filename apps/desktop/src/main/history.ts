@@ -2,6 +2,7 @@
 import { randomUUID } from 'node:crypto';
 import type { AppContext, HistoryRepoContract } from './contracts';
 import type { HistoryEntry } from '../shared/types';
+import { rustCore } from './rust-core';
 
 interface HistoryRow {
   id: string;
@@ -35,6 +36,8 @@ function rowToEntry(row: HistoryRow): HistoryEntry {
  * into multiple rows and miss title updates.
  */
 export function historyKey(raw: string): string | null {
+  const native = rustCore();
+  if (native) return native.historyKey(raw);
   try {
     const u = new URL(raw.trim());
     if (u.protocol !== 'http:' && u.protocol !== 'https:') return null;

@@ -17,6 +17,8 @@ const PROVIDER_IDS = new Map(DOH_PROVIDERS.map((p) => [p.id, p.url]));
 /** Maps a provider id (legacy UI value) or URL onto a normalized DoH URL. */
 export function resolveDohUrl(provider: unknown): string | null {
   if (typeof provider !== 'string') return null;
+  // The Rust core port (feverdream-core::doh) is byte-for-byte equivalent
+  // (parity-tested); main-process callers go through rust-core.ts.
   const value = provider.trim();
   if (!value) return null;
   const mapped = PROVIDER_IDS.get(value.toLowerCase());
