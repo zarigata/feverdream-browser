@@ -37,7 +37,7 @@ describe('isPublicHttpsUrl SSRF boundaries', () => {
 
   it('countRules: CRLF and LF split; lone CR stays inside a line', () => {
     expect(countRules('! comment\r\n[Adblock Plus 2.0]\r\n||a.example^\n\n||b.example^\r\n')).toBe(2);
-    expect(countRules('! comment\r||a.example^\r||b.example^')).toBe(1); // lone CR: one merged line
+    expect(countRules('||a.example^\r||b.example^')).toBe(1); // lone CR: one merged line
     expect(countRules('')).toBe(0);
     expect(countRules('   \n  !x\n  [x]  \n')).toBe(0);
   });
