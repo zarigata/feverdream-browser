@@ -4,7 +4,7 @@ import type { Settings } from '../shared/types';
 import { StateFile } from './state';
 import type { SettingsService } from './contracts';
 import { resolveDohUrl } from '../shared/doh';
-import { MAX_LOCAL_DNS_TEXT } from '../shared/local-dns';
+import { capLocalDnsText } from '../shared/local-dns';
 
 // Legacy theme ids from earlier releases map onto the six built-in themes.
 // Unknown string ids are preserved so synced/custom values round-trip untouched.
@@ -113,7 +113,7 @@ function normalizeSettings(s: Partial<Settings>, fallback: Settings = DEFAULT_SE
     dohProvider,
     dohStrict: bool(s.dohStrict, d.dohStrict),
     localDnsEnabled: bool(s.localDnsEnabled, d.localDnsEnabled),
-    localDnsRules: str(s.localDnsRules, d.localDnsRules).slice(0, MAX_LOCAL_DNS_TEXT),
+    localDnsRules: capLocalDnsText(str(s.localDnsRules, d.localDnsRules)),
     blockThirdPartyCookies: bool(s.blockThirdPartyCookies, d.blockThirdPartyCookies),
     referrerTrimming: bool(s.referrerTrimming, d.referrerTrimming),
     fingerprintNoise: bool(s.fingerprintNoise, d.fingerprintNoise),

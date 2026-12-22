@@ -66,13 +66,30 @@ export function isIpv6(value: string): boolean {
 
 const BLOCK_ADDRESSES = new Set(['0.0.0.0', '::', '0:0:0:0:0:0:0:0']);
 
+/**
+ * Caps rules text at MAX_LOCAL_DNS_TEXT on a line boundary. A blind cut turns the
+ * last line into a different rule ("10.0.0.1 nas.lan" -> "nas.la", a public domain)
+ * and can split a surrogate pair, so a line crossing the cap is dropped whole.
+ */
+export function capLocalDnsText(text: string): string {
+  if (text.length <= MAX_LOCAL_DNS_TEXT) return text;
+  const next = text[MAX_LOCAL_DNS_TEXT];
+  if (next === '\n' || next === '\r') return text.slice(0, MAX_LOCAL_DNS_TEXT);
+  return text.slice(0, text.lastIndexOf('\n', MAX_LOCAL_DNS_TEXT - 1) + 1);
+}
+
 /** Parses hosts-file style text. First rule for a host wins; later duplicates are reported. */
 export function parseLocalDnsRules(text: unknown): LocalDnsParse {
   const rules: LocalDnsRule[] = [];
   const errors: LocalDnsError[] = [];
   if (typeof text !== 'string') return { rules, errors };
   const seen = new Set<string>();
-  const lines = text.slice(0, MAX_LOCAL_DNS_TEXT).split(/\r?\n/);
+  const capped = capLocalDnsText(text);
+  const lines = capped.split(/\r?\n/);
+  if (capped.length < text.length) {
+    const kept = capped.endsWith('\n') ? lines.length - 1 : lines.length;
+    errors.push({ line: kept + 1, reason: `text limit (${MAX_LOCAL_DNS_TEXT} characters) reached; this and later lines ignored` });
+  }
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i].replace(/#.*$/, '').trim();
     if (!line || line.startsWith('!')) continue;

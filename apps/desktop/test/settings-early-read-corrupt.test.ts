@@ -44,7 +44,8 @@ describe('readEarlySettings (pre-ready boot read)', () => {
   it('rule text is capped at MAX_LOCAL_DNS_TEXT (-1 / 0 / +1)', () => {
     for (const n of [MAX_LOCAL_DNS_TEXT - 1, MAX_LOCAL_DNS_TEXT, MAX_LOCAL_DNS_TEXT + 1]) {
       fs.writeFileSync(file, JSON.stringify({ localDnsEnabled: true, localDnsRules: 'a'.repeat(n) }));
-      expect(readEarlySettings(file).localDnsRules.length).toBe(Math.min(n, MAX_LOCAL_DNS_TEXT));
+      // A single line longer than the cap crosses it and is dropped whole, not cut.
+      expect(readEarlySettings(file).localDnsRules.length).toBe(n <= MAX_LOCAL_DNS_TEXT ? n : 0);
     }
   });
 });
