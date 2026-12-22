@@ -8,6 +8,7 @@
 pub mod address;
 pub mod crypto;
 pub mod data_keys;
+pub mod db_safety;
 pub mod doh;
 pub mod mods;
 pub mod permissions;

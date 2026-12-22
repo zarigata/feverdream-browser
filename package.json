@@ -1,6 +1,6 @@
 {
   "name": "feverdream",
-  "version": "0.2.17",
+  "version": "0.2.18",
   "private": true,
   "description": "FeverDream Browser - lightweight, private, deeply customizable Chromium browser (www.feverdream.dev)",
   "license": "MPL-2.0",
