@@ -90,6 +90,23 @@ describe('StateFile persistence and restart', () => {
     expect(migrated.get()).toEqual({ theme: 'migrated-legacy', volume: 0.5 });
   });
 
+  it('set() after a corrupt load overwrites the corrupt file wholesale', () => {
+    const { filePath, make } = freshFile<Prefs>('prefs.json', { theme: 'dark', volume: 0.5 });
+    fs.writeFileSync(filePath, '{not json', 'utf8');
+    const sf = make();
+    expect(sf.get()).toEqual({ theme: 'dark', volume: 0.5 });
+    sf.set({ theme: 'recovered', volume: 0.8 });
+    expect(JSON.parse(fs.readFileSync(filePath, 'utf8'))).toEqual({ theme: 'recovered', volume: 0.8 });
+    expect(make().get()).toEqual({ theme: 'recovered', volume: 0.8 });
+  });
+
+  it('update() returning a partial object replaces, not merges', () => {
+    const { make } = freshFile<Prefs>('prefs.json', { theme: 'dark', volume: 0.5 });
+    const sf = make();
+    sf.update(() => ({ theme: 'only' } as Prefs));
+    expect(sf.get()).toEqual({ theme: 'only' });
+  });
+
   it('get() is idempotent (second load does not re-read disk)', () => {
     const { filePath, make } = freshFile<Prefs>('prefs.json', { theme: 'dark', volume: 0.5 });
     const sf = make();
