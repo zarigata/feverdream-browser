@@ -506,7 +506,8 @@ export class BookmarksRepo implements BookmarksRepoContract {
         seenKeys.add(url);
         const id = rec.id || randomUUID();
         keepIds.add(id);
-        const sortOrder = typeof rec.order === 'number' ? rec.order : 0;
+        // NaN binds as NULL and would abort the whole tx on the NOT NULL column.
+        const sortOrder = Number.isFinite(rec.order) ? Math.max(0, Math.floor(rec.order)) : 0;
         const createdAt = rec.createdAt || now;
         const updatedAt = rec.updatedAt || now;
         this.db.run(
