@@ -287,12 +287,21 @@ export function BookmarkStar({ tab }: { tab: TabState | null }) {
       setBookmarked(false);
       return;
     }
-    fd.bookmarks
-      .isBookmarked(url)
-      .then((b) => alive && setBookmarked(!!b))
-      .catch(() => undefined);
+    // Re-check on every bookmarks change: Ctrl+D, the Bookmarks page, the bar or sync
+    // can add/remove this URL without going through this button.
+    let seq = 0;
+    const refresh = () => {
+      const mine = ++seq;
+      fd.bookmarks
+        .isBookmarked(url)
+        .then((b) => alive && mine === seq && setBookmarked(!!b))
+        .catch(() => undefined);
+    };
+    refresh();
+    const off = fd.bookmarks.onChanged(refresh);
     return () => {
       alive = false;
+      off();
       setBookmarked(false);
     };
   }, [url]);
@@ -304,7 +313,7 @@ export function BookmarkStar({ tab }: { tab: TabState | null }) {
       aria-label={bookmarked ? 'Remove bookmark' : 'Bookmark this page'}
       onClick={() => {
         playSound('toggle');
-        void fd.bookmarks.toggleForTab(tab.id).then((r) => setBookmarked(r.bookmarked));
+        void fd.bookmarks.toggleForTab(tab.id);
       }}
     >
       <Star size={16} strokeWidth={1.5} fill={bookmarked ? 'currentColor' : 'none'} />
