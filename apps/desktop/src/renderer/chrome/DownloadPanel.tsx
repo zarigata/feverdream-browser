@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Download, Pause, Play, RotateCcw, X, FolderOpen, Trash2, FileText, CheckCircle2, AlertCircle, Loader2 } from 'lucide-react';
 import type { DownloadItem } from '@shared/types';
 import { fd, formatBytes, timeAgo } from '../lib/fd';
@@ -6,6 +6,30 @@ import { fd, formatBytes, timeAgo } from '../lib/fd';
 export function DownloadPanel({ onClose }: { onClose: () => void }) {
   const [items, setItems] = useState<DownloadItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const ref = useRef<HTMLDivElement>(null);
+
+  // Anchored to the toolbar button's right edge: in a narrow window that pushes the
+  // left edge off-screen, so shift it back inside an 8px margin.
+  useLayoutEffect(() => {
+    const fit = () => {
+      const el = ref.current;
+      if (!el) return;
+      el.style.transform = '';
+      const shift = Math.max(0, 8 - el.getBoundingClientRect().left);
+      if (shift) el.style.transform = `translateX(${shift}px)`;
+    };
+    fit();
+    window.addEventListener('resize', fit);
+    return () => window.removeEventListener('resize', fit);
+  }, []);
+
+  // Escape unmounts the panel with focus inside it; hand focus back to the opener.
+  useEffect(() => {
+    const opener = document.activeElement as HTMLElement | null;
+    return () => {
+      if (opener?.isConnected && (!document.activeElement || document.activeElement === document.body)) opener.focus();
+    };
+  }, []);
 
   useEffect(() => {
     let alive = true;
@@ -31,7 +55,7 @@ export function DownloadPanel({ onClose }: { onClose: () => void }) {
   const done = items.filter((d) => d.state !== 'progressing' && d.state !== 'paused');
 
   return (
-    <div className="popover download-popover" onKeyDown={(e) => e.key === 'Escape' && onClose()} role="dialog" aria-label="Downloads">
+    <div ref={ref} className="popover download-popover" onKeyDown={(e) => e.key === 'Escape' && onClose()} role="dialog" aria-label="Downloads">
       <div className="panel-row download-head">
         <div className="panel-title row" style={{ gap: 8 }}>
           <Download size={16} strokeWidth={1.5} /> Downloads
